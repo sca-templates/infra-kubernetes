@@ -183,7 +183,7 @@ for attempt in $(seq 1 60); do
   [ "$attempt" -eq 60 ] && fail "Grafana /api/health did not become reachable within 120s"
   sleep 2
 done
-printf '%s' "$health" | grep -q '"status":"ok"' || fail "Grafana /api/health did not report status=ok"
+printf '%s' "$health" | grep -q '"database":"ok"' || fail "Grafana /api/health did not report database=ok"
 curl "${grafana_curl[@]}" -u "$basic" -o /dev/null \
   "https://${GRAFANA_HOST}:${KONG_PORT}/api/search?limit=1" || fail "Grafana /api/search is not authenticated"
 
