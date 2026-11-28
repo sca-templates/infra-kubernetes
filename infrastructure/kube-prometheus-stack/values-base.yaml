@@ -97,8 +97,8 @@ grafana:
       cpu: 50m
       memory: 128Mi
     limits:
-      cpu: 200m
-      memory: 256Mi
+      cpu: 300m
+      memory: 512Mi
   persistence:
     enabled: false
 
