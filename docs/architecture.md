@@ -122,7 +122,7 @@ their own repositories — see
 | nack (JetStream controller) | `nats` | nats/nack | 50 | — | deployed (NATS migration C1–C4; optional per env) |
 | redis (CR) | `data` | `RedisReplication` CR | 40 | 12 | deployed (Phase 12) |
 | zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
-| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | planned (Phase 14) |
+| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1; radar M2 #29 planned) |
 | loki | `loki` | grafana/loki | 60 | 15 | planned (Phase 15) |
 | alloy | `observability` | grafana/alloy | 60 | 15 | planned (Phase 15) |
 | tempo | `tempo` | grafana/tempo | 60 | 16 | planned (Phase 16) |
@@ -136,9 +136,10 @@ Notes:
   cloudnative-pg (Phase 5), plugin-barman-cloud (#121),
   redis-operator (Phase 7), Kong (Phase 8),
   postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
-  Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4) and Velero (Phase 18)
-  are deployed; the observability components (Phases 14-16) remain `planned (Phase N)`. The
-  CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
+  Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
+  kube-prometheus-stack (Phase 14 M1) and Velero (Phase 18) are deployed;
+  Loki/Alloy/Tempo (Phases 15–16) and the KPS radar M2 (#29) remain planned.
+  The CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
   resources**, not separate catalog components; they are described in
   [backups.md](backups.md) and tracked in `status.md`. The column is flipped
   to `deployed` inside the phase that lands the component, and `status.md` is
@@ -284,9 +285,9 @@ Key relationships:
   triggers it, so ESO can finish projecting credentials in the meantime. The
   local bucket Job runs as a Velero `PreSync` hook. See
   [backups.md](backups.md).
-- **kube-prometheus-stack (wave 60) before the radar** — the `ServiceMonitor`
-  and `PrometheusRule` CRDs ship with this app. The radar design is in
-  [observability-radar.md](observability-radar.md).
+- **kube-prometheus-stack (wave 60) before the radar** — M1 ships the
+  `ServiceMonitor`, `PodMonitor` and `PrometheusRule` CRDs and native scrapes.
+  The radar M2 design is in [observability-radar.md](observability-radar.md).
 
 ## Secret flow
 
@@ -322,7 +323,7 @@ Full inventory and runbooks: [secrets.md](secrets.md).
 | `data` | Datastores: postgres-app, zitadel-db, NATS JetStream, Redis — plus the redis-operator (Phase 7) |
 | `nats` | NACK JetStream controller |
 | `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Kong TLS) |
-| `observability` | Metrics + Grafana + Alertmanager, Alloy log collection |
+| `observability` | Metrics + Grafana + Alertmanager (Phase 14 M1); Alloy log collection (Phase 15, planned) |
 | `loki` | Log aggregation (named after the chart, unlike the observability ns) |
 | `tempo` | Distributed tracing |
 | `velero` | Cluster backup/restore (local: Floci S3) |

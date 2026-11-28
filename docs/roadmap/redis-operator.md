@@ -75,6 +75,6 @@ Rollout notes:
   disposable instance.
 - `redisOperator.metrics.enabled` stays on: the operator serves its own `:8080`
   metrics, but the chart renders no Service for them, so nothing scrapes the
-  endpoint until Phase 14 adds a PodMonitor for the `data` namespace. The Redis
+  endpoint until radar M2 (#29) adds a PodMonitor for the `data` namespace. The Redis
   instances' own exporter (`redisExporter`) belongs to the Phase 12 CR, not
   here.
