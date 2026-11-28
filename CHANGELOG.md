@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.1.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.0.0...v7.1.0) (2026-11-28)
+
+
+### Features
+
+* **observability:** deploy kube-prometheus-stack M1 ([#133](https://github.com/sca-templates/infra-kubernetes/issues/133)) ([59c59c6](https://github.com/sca-templates/infra-kubernetes/commit/59c59c6f908c20ab2c437ab31b6da43486c6eb33))
+
 ## [7.0.0](https://github.com/sca-templates/infra-kubernetes/compare/v6.0.0...v7.0.0) (2026-11-28)
 
 
