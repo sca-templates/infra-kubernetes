@@ -1,0 +1,22 @@
+prometheus:
+  prometheusSpec:
+    replicas: 1
+    retention: 7d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 5Gi
+
+alertmanager:
+  alertmanagerSpec:
+    replicas: 1
+    retention: 24h
+
+grafana:
+  replicas: 1
+  persistence:
+    enabled: false
