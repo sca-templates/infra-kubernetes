@@ -49,7 +49,7 @@ here.
 | [zitadel-cutover.md](zitadel-cutover.md) | Historical E3 runbook: per-client migration sheet, dev/qa promotion, prod version-pin gate, validation, rollback and the E4 Keycloak retirement gate | [ADR-004](adr/adr-004-keycloak-to-zitadel.md), [migration-inventory-phase-a.md](migration-inventory-phase-a.md), [workflow.md](workflow.md#services-app-repo-as-source) |
 | [backups.md](backups.md) | Three backup layers (Velero, CNPG Barman/PITR, Vault Raft snapshots): schedules, retention, credentials, restore runbooks, troubleshooting | `envs/*/velero.yaml`, `infrastructure/postgres-app/manifests/`, `infrastructure/vault/backup/manifests/`, `argocd/vault-backup-*.yaml`, `bootstrap/smoke-*.sh` |
 | [labels.md](labels.md) | Label model: structural grouping lives in board fields (`Domain`/`Wave`/`Status`), labels stay flat and cross-cutting; the only labels that exist | Kubernetes Planning board; `.github/ISSUE_TEMPLATE/*.yml` |
-| [observability-radar.md](observability-radar.md) | Metrics pipeline and radar alerts as designed (planned until Phase 14) | roadmap in `roadmap.md` |
+| [observability-radar.md](observability-radar.md) | Metrics pipeline; stack M1 deployed in Phase 14, radar alerts M2 planned (#29) | roadmap in `roadmap.md` |
 | [onboarding-new-service.md](onboarding-new-service.md) | Step-by-step to add a new microservice (app-repo-as-source): dev/qa promote by ArgoCD syncs, prod by a version-tag pin bump | `charts/service-template`, `argocd/services-<env>.yaml` |
 | [glossary.md](glossary.md) | Every term and component name explained in one place | — |
 

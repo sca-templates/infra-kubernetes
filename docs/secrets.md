@@ -50,11 +50,11 @@ script adapts as components land).
 | `secret/zitadel-db/<env>` | ADR-004 E1 seed | `zitadel-db` `Cluster` via CNPG (basic-auth) and the Zitadel DSN (`dsn`) via ESO; the password is generated once and reused in both properties |
 | `secret/redis/<env>` | Phase 12 seed (`seed-vault.sh`) | Redis `Secret` auth via ESO → `redis-password` |
 | `secret/messaging/<env>` | NATS migration C2 seed (`local`); out of band elsewhere | Messaging contract: `mode` + `nats_url` or SNS/SQS coordinates, projected by each consumer via ESO; see [messaging.md](messaging.md) |
-| `secret/grafana/admin` | Phase 14 | Grafana admin |
+| `secret/grafana/admin` | Phase 14 M1 seed | Grafana admin credentials via ESO |
 | `secret/velero/credentials` | Phase 18 seed | Velero object-store credentials; `local` pins Floci's dummy `test/test` pair |
 | `secret/cnpg/<env>` | Phase B seed (`local`); out of band elsewhere | CNPG backup credentials (Barman S3 access key, secret key, region) |
 | `secret/vault-snapshot/<env>` | Phase B seed (`local`); out of band elsewhere | Vault Raft snapshot S3 credentials (access key, secret key, region) |
-| `secret/platform/alertmanager` | Phase 14 | Alertmanager routing config (`useExistingSecret`) |
+| `secret/platform/alertmanager` | Phase 14 M1 seed | Alertmanager routing config (`useExistingSecret`); radar M2 (#29) replaces the noop receiver |
 
 Former Keycloak paths (`secret/keycloak/*` and `secret/keycloak-db/*`) were
 removed from the seed inventory in ADR-004 E4; any residual live paths are
@@ -80,8 +80,8 @@ service. It is also:
 - **Idempotent**: re-runs converge to the same state and do not rotate
   credentials already consumed by workloads; `SEED_ROTATE=1` forces rotation.
 - **Adaptive**: it seeds a path only when the consuming component's files
-  exist (e.g. the Alertmanager config key is skipped until
-  kube-prometheus-stack lands in Phase 14).
+  exist (e.g. the Alertmanager config key was skipped until
+  kube-prometheus-stack landed in Phase 14 M1).
 - Inputs come from `.secrets/` on disk — never from git.
 
 ## ESO short-refresh rationale

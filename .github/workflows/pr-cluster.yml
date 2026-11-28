@@ -163,6 +163,7 @@ jobs:
               'infrastructure/*/values-base.yaml',
               'infrastructure/redis/manifests/*.yaml',
               'infrastructure/zitadel/manifests/*.yaml',
+              'infrastructure/kube-prometheus-stack/manifests/*.yaml',
               'infrastructure/postgres-app/manifests/*.yaml',
               'bootstrap/preload-chart-images.sh'
             ) }}

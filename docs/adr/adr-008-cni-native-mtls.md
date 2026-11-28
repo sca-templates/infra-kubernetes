@@ -77,8 +77,8 @@ fallback was selected in [ADR-009](adr-009-calico-wireguard-fallback.md).
 
 The accepted trade-offs are the loss of Linkerd workload identity and L7
 retries/timeouts/traffic split, and the operational prerequisites of the CNI.
-Phase 14 observability remains planned and D5 is documentation-only; no new
-observability component is added by this migration.
+At D5, Phase 14 observability was still planned and the migration was
+documentation-only; no new observability component was added by this migration.
 
 ## Consequences
 

@@ -72,7 +72,7 @@ live under `infrastructure/<component>/` + `envs/<env>/`.
 | NACK | `nats` | nats/nack | JetStream controller (Stream/Consumer CRDs); optional per env | — | **deployed** (NATS migration C1–C4) |
 | Redis | `data` | `RedisReplication` CR | Cache | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 12) |
 | Zitadel | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | OIDC IdP (ADR-004 E1/E2); edge validated | — | **deployed** (E1/E2 validated) |
-| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | planned (Phase 14) |
+| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager (M1) | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1; radar M2 #29 planned) |
 | Loki | `loki` | grafana/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | planned (Phase 15) |
 | Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | planned (Phase 15) |
 | Tempo | `tempo` | grafana/tempo | Distributed tracing (OTLP) | [infra-tempo](https://github.com/sca-templates/infra-tempo) | planned (Phase 16) |
@@ -163,9 +163,9 @@ support; `sca` fails fast with a pointer to WSL2).
   rather than being patched forward with `fix` chains; nothing is deployed by
   hand after `make bootstrap`.
 - Changes land through PRs (initial population excepted, straight to `main`).
-- **Git writes are the user's**: do not `git commit`/`git push`/reset/amend or
-  stage anything on your own. Draft commits/messages only; ask before any git
-  mutation. The user commits and pushes.
+- **Git writes are the user's, including AI agents**: do not `git commit`,
+  `git push`, reset, amend or stage anything on your own. Draft commits/messages
+  only; ask before any git mutation. The user commits and pushes (see §7.1).
 - **Never commit** `.env`, `.secrets/`, kubeconfigs, unseal keys, tokens,
   dumps. Vault is the secrets SSOT; `.secrets/` lives only on disk.
 - Shared values changed must be mirrored across all `envs/<env>/<c>.yaml`.
@@ -177,6 +177,28 @@ support; `sca` fails fast with a pointer to WSL2).
   The roadmap is tracked on the GitHub Projects board, Milestones and Issues
   and linked from `docs/roadmap.md`.
 - Consult the sca-docs notes below before touching topology, ports or networks.
+
+### 7.1 AI agent workflow
+
+- **Commands are the user's**: AI agents provide commands for the user to run
+  and analyze the output the user pastes back. Do not run cluster, smoke,
+  validation or other token-heavy commands unless the user explicitly asks;
+  read-only file inspection and already-captured logs are fine.
+- **No git writes**: the rule in §7 applies to AI agents without exception.
+  Never commit, push, stage, reset or amend; draft messages only and ask before
+  any git mutation.
+- **Stop and ask when unsure**: if the request is ambiguous, a tradeoff is
+  unresolved, or an action could change gates/topology, present the options and
+  wait for the user's decision; do not assume.
+- **Plan mode is read-only**: while planning, inspect and propose only; no file
+  edits, shell mutations or cluster operations until the user approves.
+- **Respect the requested scope**: answer production questions with production
+  facts and defer smoke/CI topics until asked; do not broaden the task with
+  adjacent work.
+- **Do not gold-plate gates**: the cluster smoke is the minimum sufficient
+  correctness gate, not a production simulator. Do not add coverage, relax
+  gates or spend time/tokens on low-payoff optimizations (for example a 1–6
+  minute saving that needs new infrastructure) unless the user asks.
 
 ## 8. Documentation to consult (always)
 
