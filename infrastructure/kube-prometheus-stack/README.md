@@ -13,6 +13,6 @@ The upstream chart is `prometheus-community/kube-prometheus-stack`. The version 
 
 Prometheus selects all `ServiceMonitor`, `PodMonitor`, `PrometheusRule`, `Probe` and `ScrapeConfig` objects in the cluster. Native Kubernetes/component targets are in scope; mesh golden signals remain excluded by ADR-008/ADR-009. The service-level radar (including `DeploymentWindowOpen` and tracking-issue coalescence) is tracked in issue #29.
 
-Alertmanager ships with a no-op receiver in `secret/platform/alertmanager`; real routing is follow-up work. Grafana admin credentials come from `secret/grafana/admin`. Both secrets and the Kong TLS ingress are projected from `manifests/`.
+Alertmanager ships with a no-op receiver in `secret/platform/alertmanager`; real routing is follow-up work. Grafana admin credentials come from `secret/grafana/admin`. Both secrets and the Kong TLS ingresses (`grafana.local`, `alertmanager.local`) are projected from `manifests/`.
 
 Official upstream images are pinned by version in `values-base.yaml`; this repository builds nothing and uses no floating tags. The CRD upgrade job and the Grafana test framework are disabled to avoid `latest` images and test-only hooks in GitOps syncs. Operator webhook certificates are issued by cert-manager, so the chart's short-lived certgen Jobs are disabled to prevent ArgoCD drift.

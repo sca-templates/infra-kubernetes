@@ -33,6 +33,8 @@ alertmanager:
     image:
       repository: prometheus/alertmanager
       tag: v0.35.1
+    useExistingSecret: true
+    configSecret: alertmanager-sca
     replicas: 1
     retention: 24h
     resources:
@@ -78,6 +80,10 @@ grafana:
     repository: grafana/grafana
     tag: 13.3.2-distroless
     pullPolicy: IfNotPresent
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
   testFramework:
     enabled: false
   sidecar:
