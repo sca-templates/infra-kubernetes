@@ -1,0 +1,11 @@
+# loki — local profile (developer cluster: single node, minimal resources).
+
+singleBinary:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi

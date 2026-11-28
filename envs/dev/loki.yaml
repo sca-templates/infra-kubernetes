@@ -1,0 +1,11 @@
+# loki — dev profile (reduced HA: one replica, shared integration footprint).
+
+singleBinary:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi

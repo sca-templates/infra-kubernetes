@@ -61,6 +61,13 @@ spec:
             targetRevision: 94.2.0
             wave: "60"
             path: kube-prometheus-stack/manifests
+          - name: loki
+            namespace: loki
+            chartRepo: https://grafana-community.github.io/helm-charts
+            chart: loki
+            targetRevision: 21.6.4
+            wave: "60"
+            path: loki/manifests
           - name: velero
             namespace: velero
             chartRepo: https://vmware-tanzu.github.io/helm-charts
