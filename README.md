@@ -101,8 +101,8 @@ live.
 | Security and identity | cert-manager (deployed), Vault (deployed), External Secrets Operator (deployed), Zitadel (deployed; edge validated) |
 | Edge and mesh | Kong (deployed) |
 | Data | CloudNativePG (deployed), redis-operator (deployed), postgres-app/zitadel-db (deployed), NATS JetStream (deployed, idle), NACK (deployed), Redis (deployed) |
-| Observability | kube-prometheus-stack, Loki, Tempo, Alloy |
-| Delivery and resilience | Velero |
+| Observability | kube-prometheus-stack (deployed; radar M2 planned), Loki (deployed), Alloy (deployed), Tempo (planned) |
+| Delivery and resilience | Velero (deployed) |
 
 Velero is **local-only** and uses Floci's S3 emulator; `dev`/`qa`/`prod` will
 point Velero at external S3 via Vault/ESO credentials. All images and charts are

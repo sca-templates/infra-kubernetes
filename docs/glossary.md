@@ -36,7 +36,7 @@ live in [architecture.md](architecture.md).
 | **Keycloak**                  | Former OIDC IdP (realm `sca`). Phase 13; retired in ADR-004 E4 and replaced by Zitadel |
 | **Zitadel**                   | Sole OIDC IdP; internal h2c with `zitadel-db` and a validated Kong/TLS edge (ADR-004 E1/E2) |
 | **kube-prometheus-stack**     | Prometheus + Grafana + Alertmanager + the `ServiceMonitor`/`PrometheusRule` CRDs. Phase 14 |
-| **Loki / Alloy / Tempo**      | Log aggregation / pod-log shipping / distributed tracing (OTLP). Phases 15/16              |
+| **Loki / Alloy / Tempo**      | Log aggregation / pod-log shipping (deployed, Phase 15 M1/M2) / distributed tracing (OTLP, planned Phase 16) |
 | **Floci S3**                  | Local S3 emulator in the cloud/EKS tooling; Velero's local backup backend                   |
 | **Velero**                    | Cluster backup/restore to object storage. Phase 18                                         |
 

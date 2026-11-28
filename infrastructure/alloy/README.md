@@ -1,4 +1,5 @@
 # Alloy
+
 Grafana Alloy log shipping for the `sca` platform.
 
 - Upstream chart: [grafana/alloy](https://grafana.github.io/helm-charts)
