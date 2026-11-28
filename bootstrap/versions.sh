@@ -6,6 +6,7 @@
 # Never float `latest` (docs/security.md). Keep in sync with docs/ci-cd.md.
 KUBECTL_VERSION="${KUBECTL_VERSION:-v1.36.4}"
 HELM_VERSION="${HELM_VERSION:-v4.2.4}"
+LOGCLI_IMAGE="${LOGCLI_IMAGE:-grafana/logcli:3.7.10}"
 
 # Cloud emulator (dev/CI only — not a platform component; see docs/ci-cd.md).
 # Provider-agnostic seam: `aws` is Floci. Pinned by version, never `latest`.
