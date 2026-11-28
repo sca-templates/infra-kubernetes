@@ -68,6 +68,7 @@ spec:
             targetRevision: 21.6.4
             wave: "60"
             path: loki/manifests
+            include: "*-local.yaml"
           - name: velero
             namespace: velero
             chartRepo: https://vmware-tanzu.github.io/helm-charts
@@ -100,6 +101,7 @@ spec:
           path: infrastructure/{{.path}}
           directory:
             recurse: true
+            include: '{{ default "*.yaml" (index . "include") }}'
       ignoreDifferences:
         - group: apiextensions.k8s.io
           kind: CustomResourceDefinition

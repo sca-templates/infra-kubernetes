@@ -4,6 +4,10 @@
 loki:
   commonConfig:
     replication_factor: 3
+  storage:
+    bucketNames:
+      chunks: sca-prod-loki
+      ruler: sca-prod-loki
 
 singleBinary:
   replicas: 3

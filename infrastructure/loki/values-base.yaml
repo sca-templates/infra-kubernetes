@@ -10,29 +10,44 @@
 # platform owns its smokes and exposes no Loki edge API. The in-cluster endpoint
 # is `http://loki.loki.svc.cluster.local:3100`.
 
-# Stable release name: gives the single-binary Service the DNS name above.
 fullnameOverride: loki
 
 deploymentMode: Monolithic
 
 defaults:
+  extraArgs:
+    - -config.expand-env=true
+  extraEnvFrom:
+    - secretRef:
+        name: loki-s3-credentials
+
+loki:
   image:
     registry: docker.io
     repository: grafana/loki
     tag: "3.7.11"
     pullPolicy: IfNotPresent
-
-loki:
-  # No multi-tenant edge: Alloy writes with no tenant header and `logcli` reads
-  # through the cluster-internal endpoint.
   auth_enabled: false
+  schemaConfig:
+    configs:
+      - from: 2024-04-01
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
   storage:
     type: s3
+    s3:
+      region: us-east-1
+      accessKeyId: ${LOKI_ACCESS_KEY_ID}
+      secretAccessKey: ${LOKI_SECRET_ACCESS_KEY}
+      s3ForcePathStyle: false
+      insecure: false
   commonConfig:
     replication_factor: 1
 
-# Object storage removes the need for a local volume. The S3 bucket, endpoint
-# and credentials are layered in the storage change.
 singleBinary:
   replicas: 1
   persistence:
@@ -40,12 +55,9 @@ singleBinary:
   podDisruptionBudget:
     enabled: false
 
-# The gateway would add an nginx tenant/auth layer this platform does not use;
-# queries go straight to the single-binary Service.
 gateway:
   enabled: false
 
-# Both ship an image with a floating default tag and duplicate our own smokes.
 test:
   enabled: false
 lokiCanary:

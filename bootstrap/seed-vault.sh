@@ -320,8 +320,11 @@ if [ "$ENV" = "local" ]; then
   vault_exec kv put "secret/vault-snapshot/${ENV}" \
     access_key=test secret_key=test region=us-east-1 >/dev/null
   echo "  (seeded) secret/vault-snapshot/${ENV}"
+  vault_exec kv put "secret/loki/${ENV}" \
+    access_key=test secret_key=test >/dev/null
+  echo "  (seeded) secret/loki/${ENV}"
 else
-  echo "  (expected) secret/cnpg/${ENV} and secret/vault-snapshot/${ENV} are provisioned out of band"
+  echo "  (expected) secret/cnpg/${ENV}, secret/vault-snapshot/${ENV} and secret/loki/${ENV} are provisioned out of band"
 fi
 
 # Alertmanager config seed only runs once its source lands (Phase 14); until
