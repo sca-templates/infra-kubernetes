@@ -19,3 +19,8 @@ singleBinary:
     limits:
       cpu: 250m
       memory: 512Mi
+
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false

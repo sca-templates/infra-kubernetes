@@ -83,7 +83,7 @@ alloy:
       loki.process "pod_logs" {
         stage.static_labels {
           values = {
-            cluster = sys.env("ALLOY_CLUSTER")
+            cluster = sys.env("ALLOY_CLUSTER"),
           }
         }
 
