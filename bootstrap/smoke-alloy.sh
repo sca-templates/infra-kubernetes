@@ -130,7 +130,7 @@ spec:
               attempt=1
               while [ "\$attempt" -le 60 ]; do
                 out="\$(/usr/bin/logcli query "\$QUERY" \
-                  --addr="\${LOKI_URL}" --from=15m --limit=50 --quiet 2>&1)" && \
+                  --addr="\${LOKI_URL}" --since=15m --limit=50 --quiet 2>&1)" && \
                   printf '%s\n' "\$out" | grep -q "\${MARKER}" && {
                     printf '%s\n' "\$out"
                     exit 0
@@ -139,6 +139,7 @@ spec:
                 attempt="\$((attempt + 1))"
                 sleep 3
               done
+              printf 'last logcli output:\n%s\n' "\$out" >&2
               echo "FAIL: logcli did not find \${MARKER} in \$QUERY" >&2
               exit 1
 EOF
