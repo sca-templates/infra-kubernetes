@@ -1,0 +1,29 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: zitadel-login-service-key
+  namespace: zitadel
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: vault
+    kind: ClusterSecretStore
+  target:
+    name: zitadel-login-service-key
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/tls
+      data:
+        tls.crt: "{{ .login_service_key_tls_crt }}"
+        tls.key: "{{ .login_service_key_tls_key }}"
+  data:
+    - secretKey: login_service_key_tls_crt
+      remoteRef:
+        key: secret/zitadel/prod
+        property: login_service_key_tls_crt
+    - secretKey: login_service_key_tls_key
+      remoteRef:
+        key: secret/zitadel/prod
+        property: login_service_key_tls_key

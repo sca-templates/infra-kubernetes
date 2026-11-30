@@ -81,6 +81,36 @@ kv_seed() {
   echo "  (seeded) ${path}"
 }
 
+zitadel_seed() {
+  local path="$1" masterkey session cert key key_file cert_file
+  masterkey="$(vault_exec kv get -field=masterkey "$path" 2>/dev/null || true)"
+  session="$(vault_exec kv get -field=session_cookie_secret "$path" 2>/dev/null || true)"
+  cert="$(vault_exec kv get -field=login_service_key_tls_crt "$path" 2>/dev/null || true)"
+  key="$(vault_exec kv get -field=login_service_key_tls_key "$path" 2>/dev/null || true)"
+  if [ "$SEED_ROTATE" = "1" ] || [ -z "$masterkey" ]; then
+    masterkey="$(openssl rand -hex 16)"
+  fi
+  if [ "$SEED_ROTATE" = "1" ] || [ -z "$session" ]; then
+    session="$(openssl rand -hex 24)"
+  fi
+  if [ "$SEED_ROTATE" = "1" ] || [ -z "$cert" ] || [ -z "$key" ]; then
+    key_file="$(mktemp)"
+    cert_file="$(mktemp)"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+      -subj "/CN=login-service" -addext "subjectAltName=DNS:login-service" \
+      -keyout "$key_file" -out "$cert_file" >/dev/null 2>&1
+    key="$(cat "$key_file")"
+    cert="$(cat "$cert_file")"
+    rm -f "$key_file" "$cert_file"
+  fi
+  vault_exec kv put "$path" \
+    masterkey="$masterkey" \
+    session_cookie_secret="$session" \
+    login_service_key_tls_crt="$cert" \
+    login_service_key_tls_key="$key" >/dev/null
+  echo "  (ready) ${path}"
+}
+
 # Pods that must be unsealed in an HA raft cluster. Derive from the
 # StatefulSet ordinal range rather than hardcoding three.
 VAULT_REPLICAS="$(
@@ -277,11 +307,10 @@ echo "── Seeding local platform values (idempotent; SEED_ROTATE=1 to rotate)
 kv_seed "secret/postgres-app/${ENV}" username=app password="$(openssl rand -hex 24)"
 # ADR-004 E1: Zitadel reads the DSN from the same path that seeds CNPG, so the
 # password must be generated once and reused verbatim. SEED_ROTATE=1 rotates
-# the masterkey and session secret too; do not use it on an initialized Zitadel.
+# the masterkey, session secret and login service key too; do not use it on an
+# initialized Zitadel.
 ZITADEL_DB_PASSWORD="$(openssl rand -hex 24)"
-kv_seed "secret/zitadel/${ENV}" \
-  masterkey="$(openssl rand -hex 16)" \
-  session_cookie_secret="$(openssl rand -hex 24)"
+zitadel_seed "secret/zitadel/${ENV}"
 kv_seed "secret/zitadel-db/${ENV}" \
   username=zitadel \
   password="${ZITADEL_DB_PASSWORD}" \
