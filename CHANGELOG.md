@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.2.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.1.0...v7.2.0) (2026-12-01)
+
+
+### Features
+
+* **observability:** deploy Loki and Alloy for Phase 15 ([#135](https://github.com/sca-templates/infra-kubernetes/issues/135)) ([3f6cd6f](https://github.com/sca-templates/infra-kubernetes/commit/3f6cd6f45e4462e66ea0bb25afa0f990eb5154a3))
+
 ## [7.1.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.0.0...v7.1.0) (2026-11-28)
 
 
