@@ -17,8 +17,8 @@ M1 done when: Loki `Running`, a log line is queryable.
         - Commits: `feat(loki): add loki log aggregation to platform catalog`
   - [x] storage: Floci S3 (local), out-of-band S3 buckets (dev/qa/prod)
         Commits: `feat(loki): configure s3 storage and per-env credentials`
-  - [ ] smoke: `logcli query` returns a pod log line
-        Commits: `test(loki): add ingest and query smoke test`
+  - [x] smoke: `logcli query` returns a pod log line
+        Commits: `a8ffe7a` (ingest/query smoke), `b59db60` (logcli flag/output fix)
   - [x] docs: Work Log row + catalog Status → deployed
         Commits: `docs(loki): mark deployed`
   Issue done when: Loki queries a shipped log line.
@@ -32,6 +32,6 @@ M2 done when: pod logs appear in Loki across namespaces.
         Commits: `feat(alloy): add alloy log shipping to loki`
   - [x] pod-log wiring to Loki
         Commits: `feat(alloy): ship pod logs to loki`
-  - [ ] smoke: a freshly written pod log is queryable in Loki
-        Commits: `test(alloy): add pod log shipping smoke test`
+  - [x] smoke: a freshly written pod log is queryable in Loki
+        Commits: `b41987d` (pod-log smoke), `b59db60` (logcli flag/output fix)
   Issue done when: cross-namespace logs land in Loki.
