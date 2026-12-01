@@ -1,0 +1,33 @@
+# loki — prod profile (HA: 3 monolithic replicas, PDB, soft anti-affinity;
+# manual sync tier). Mirrors qa; the difference is the sync policy (ADR-003).
+
+loki:
+  commonConfig:
+    replication_factor: 3
+  storage:
+    bucketNames:
+      chunks: sca-prod-loki
+      ruler: sca-prod-loki
+
+singleBinary:
+  replicas: 3
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: topology.kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: loki
+                app.kubernetes.io/instance: loki

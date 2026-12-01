@@ -1,0 +1,32 @@
+# loki — qa profile (HA: 3 monolithic replicas, PDB, soft anti-affinity).
+
+loki:
+  commonConfig:
+    replication_factor: 3
+  storage:
+    bucketNames:
+      chunks: sca-qa-loki
+      ruler: sca-qa-loki
+
+singleBinary:
+  replicas: 3
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: topology.kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: loki
+                app.kubernetes.io/instance: loki

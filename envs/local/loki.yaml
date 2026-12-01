@@ -1,0 +1,26 @@
+# loki — local profile (developer cluster: single node, minimal resources).
+
+loki:
+  storage:
+    bucketNames:
+      chunks: loki
+      ruler: loki
+    s3:
+      endpoint: http://floci.cloud.svc.cluster.local:4566
+      insecure: true
+      s3ForcePathStyle: true
+
+singleBinary:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 512Mi
+
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false

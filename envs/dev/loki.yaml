@@ -1,0 +1,17 @@
+# loki — dev profile (reduced HA: one replica, shared integration footprint).
+
+loki:
+  storage:
+    bucketNames:
+      chunks: sca-dev-loki
+      ruler: sca-dev-loki
+
+singleBinary:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi

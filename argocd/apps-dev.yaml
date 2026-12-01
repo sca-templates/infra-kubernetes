@@ -61,6 +61,21 @@ spec:
             targetRevision: 94.2.0
             wave: "60"
             path: kube-prometheus-stack/manifests
+          - name: loki
+            namespace: loki
+            chartRepo: https://grafana-community.github.io/helm-charts
+            chart: loki
+            targetRevision: 21.6.4
+            wave: "60"
+            path: loki/manifests
+            include: "*-dev.yaml"
+          - name: alloy
+            namespace: observability
+            chartRepo: https://grafana.github.io/helm-charts
+            chart: alloy
+            targetRevision: 1.16.0
+            wave: "70"
+            path: alloy/manifests
           - name: velero
             namespace: velero
             chartRepo: https://vmware-tanzu.github.io/helm-charts
@@ -93,6 +108,7 @@ spec:
           path: infrastructure/{{.path}}
           directory:
             recurse: true
+            include: '{{ default "*.yaml" (index . "include") }}'
       ignoreDifferences:
         - group: apiextensions.k8s.io
           kind: CustomResourceDefinition

@@ -1,0 +1,11 @@
+alloy:
+  extraEnv:
+    - name: ALLOY_CLUSTER
+      value: dev
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi

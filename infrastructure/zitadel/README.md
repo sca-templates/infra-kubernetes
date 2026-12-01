@@ -7,4 +7,4 @@ OIDC identity provider that replaced Keycloak in ADR-004 E4 ([ADR-004](../../doc
 - Namespace: `zitadel`
 - Wave: 50
 - Database: CNPG `zitadel-db` in `data` (wave 40)
-- Secrets: Vault/ESO, never literals in git
+- Secrets: Vault/ESO, never literals in git; the login service key is pinned through Vault/ESO ([deviation](../../docs/architecture.md#deviations-log))

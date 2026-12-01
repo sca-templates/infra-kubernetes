@@ -314,10 +314,13 @@ rendered by ArgoCD — it exists only for the duration of a smoke run.
   tooling (`bootstrap/cloud-emulator.sh`, `bootstrap/smoke-cloud*.sh`) resolves
   to the `cloud` component, so the tooling is self-validated in CI; `cloud` is
   also selectable via `workflow_dispatch`.
-- **Pins** — the emulator, CLI and bootstrap CNI images are pinned in
+- **Pins** — the emulator, CLI, bootstrap CNI and smoke images are pinned in
   `bootstrap/versions.sh` (`FLOCI_IMAGE`, `AWS_CLI_IMAGE`,
-  `FLOCI_EKS_K3S_IMAGE`, `CALICO_VERSION`, `KUBE_PROXY_IMAGE`), covered by the
-  pin guards ([security.md](security.md)), and overridable via `.env`.
+  `FLOCI_EKS_K3S_IMAGE`, `CALICO_VERSION`, `KUBE_PROXY_IMAGE`,
+  `LOGCLI_IMAGE`, `ALLOY_SMOKE_LOGGER_IMAGE`), covered by the pin guards
+  ([security.md](security.md)), and overridable via `.env`. The observability
+  smokes use `grafana/logcli:3.7.10` for Loki queries and `busybox:1.36.1` for
+  the fresh cross-namespace pod log.
 - **Adding a cloud** means a provider case in `cloud-emulator.sh` plus a
   `bootstrap/smoke-cloud-<provider>.sh` — nothing else changes.
 

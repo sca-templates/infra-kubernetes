@@ -73,8 +73,8 @@ live under `infrastructure/<component>/` + `envs/<env>/`.
 | Redis | `data` | `RedisReplication` CR | Cache | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 12) |
 | Zitadel | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | OIDC IdP (ADR-004 E1/E2); edge validated | — | **deployed** (E1/E2 validated) |
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager (M1) | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1; radar M2 #29 planned) |
-| Loki | `loki` | grafana/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | planned (Phase 15) |
-| Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | planned (Phase 15) |
+| Loki | `loki` | grafana/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | **deployed** (Phase 15 M1) |
+| Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | **deployed** (Phase 15 M2) |
 | Tempo | `tempo` | grafana/tempo | Distributed tracing (OTLP) | [infra-tempo](https://github.com/sca-templates/infra-tempo) | planned (Phase 16) |
 | Velero | `velero` | vmware-tanzu/velero | Cluster backup/restore (local: Floci S3) | [infra-velero](https://github.com/sca-templates/infra-velero) | **deployed** (Phase 18) |
 | ArgoCD | `argocd` | argoproj/argo-cd (Makefile) | GitOps engine | — | **deployed** (Phase 0.0) |
@@ -106,8 +106,9 @@ before CRs; Vault before ESO syncs; datastores before consumers.
 | 20 | Kong |
 | 40 | Datastores: postgres-app, zitadel-db (CNPG), nats (JetStream), redis CRs |
 | 50 | Consumers: zitadel (after `zitadel-db` at 40); nack (JetStream controller, after `nats` at 40) |
-| 60 | Observability: kube-prometheus-stack, loki, alloy, tempo |
+| 60 | Observability: kube-prometheus-stack, loki, tempo |
 | 60 | Service apps (registry `services-<env>.yaml`) — consumers of the catalog, wave set per service |
+| 70 | Alloy (pod-log shipper, after Loki at 60) |
 | 80 | Velero (local: Floci S3) |
 
 Platform Applications are not children of a root app, so `sync-wave` orders

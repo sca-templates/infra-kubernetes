@@ -1,14 +1,16 @@
 # gitleaks configuration.
 #
 # Extends the default ruleset (gitleaks `detect`/`protect` auto-discover this
-# file in the scan root) and allowlists exactly one historical committed secret:
-# the Linkerd mesh **trust anchor** at
-# `infrastructure/linkerd/manifests/identity-anchor.yaml`.
+# file in the scan root). Allowlists are path- and line-scoped:
+# - the historical Linkerd mesh **trust anchor** at
+#   `infrastructure/linkerd/manifests/identity-anchor.yaml`;
+# - ExternalSecret `remoteRef.key` Vault path references
+#   (`secret/<service>/<env>`), which are names, not credentials.
 #
 # Linkerd was removed in D4; gitleaks still scans git history. That anchor was
 # a self-signed root trusted only by the mesh, so its key granted no access
-# outside the cluster. The allowlist is path-scoped: any other key or token
-# anywhere in the repository still fails the Security gate.
+# outside the cluster. Any other key or token anywhere in the repository still
+# fails the Security gate.
 [extend]
 useDefault = true
 
@@ -26,3 +28,17 @@ condition = "AND"
 paths = ['''infrastructure/zitadel/manifests/zitadel-(secrets|login-session)-(local|dev|qa|prod)\.yaml$''']
 regexTarget = "line"
 regexes = ['''^\s*key:\s+secret/zitadel/(local|dev|qa|prod)\s*$''']
+
+[[rules.allowlists]]
+description = "Zitadel login service key ExternalSecret Vault path references are not credentials"
+condition = "AND"
+paths = ['''infrastructure/zitadel/manifests/zitadel-login-service-key-(local|dev|qa|prod)\.yaml$''']
+regexTarget = "line"
+regexes = ['''^\s*key:\s+secret/zitadel/(local|dev|qa|prod)\s*$''']
+
+[[rules.allowlists]]
+description = "Loki S3 credentials ExternalSecret Vault path references are not credentials"
+condition = "AND"
+paths = ['''infrastructure/loki/manifests/loki-credentials-(local|dev|qa|prod)\.yaml$''']
+regexTarget = "line"
+regexes = ['''^\s*key:\s+secret/loki/(local|dev|qa|prod)\s*$''']

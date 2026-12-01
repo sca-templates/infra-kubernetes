@@ -6,6 +6,7 @@
 #   - velero          Kubernetes resources (Velero)
 #   - cnpg-backups    CloudNativePG base backups + WAL archive
 #   - vault-snapshots Vault raft snapshots
+#   - loki            Loki chunks + ruler index
 #
 # dev/qa/prod use external S3 buckets created out of band. In those clusters the
 # Floci endpoint is unreachable; the Job probes it and exits successfully
@@ -66,7 +67,7 @@ spec:
             - name: AWS_ENDPOINT_URL
               value: http://floci.cloud.svc.cluster.local:4566
             - name: BUCKETS
-              value: velero cnpg-backups vault-snapshots
+              value: velero cnpg-backups vault-snapshots loki
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
