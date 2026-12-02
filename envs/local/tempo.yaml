@@ -1,5 +1,6 @@
 # tempo — local profile (developer cluster: minimal, ephemeral-friendly for smoke).
 # Data is not durable by default intent; keep small PVC for round-trip validation.
+# Memory: 256Mi is the initial budget; bump to 512Mi only if Tempo 3.x live-store OOMKills.
 
 tempo:
   resources:
