@@ -172,6 +172,8 @@ smokes push a log line with `curl` and query it from a pinned `logcli` Job
 (`loki`), then emit a fresh cross-namespace pod log and query it back (`alloy`);
 both component smokes are green on the fresh local EKS substrate.
 
+**Phase 16 (Tempo).** Deployed via ApplicationSet entry `tempo` (chart `grafana/tempo` `3.4.0`, image `grafana/tempo:2.6.1`, namespace `tempo`, wave `60`) across all four envs with OTLP gRPC/HTTP receivers enabled. `local` uses ephemeral local persistence for smoke/round-trip validation; `dev`/`qa`/`prod` set persistence sizes (durable object storage backends remain environment-specific/TBD). Smoke: `make smoke COMPONENT=tempo` (send trace via `telemetrygen`, query `GET /api/search`).
+
 **Linkerd replacement (D0–D5 complete).** The
 static inventory and option evaluation are complete in
 [ADR-008](adr/adr-008-cni-native-mtls.md). D1 added the

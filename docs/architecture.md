@@ -127,7 +127,7 @@ their own repositories — see
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1; radar M2 #29 planned) |
 | loki | `loki` | grafana/loki | 60 | 15 | deployed (Phase 15 M1) |
 | alloy | `observability` | grafana/alloy | 70 | 15 | deployed (Phase 15 M2) |
-| tempo | `tempo` | grafana/tempo | 60 | 16 | planned (Phase 16) |
+| tempo | `tempo` | grafana/tempo | 60 | 16 | deployed (Phase 16) |
 | velero | `velero` | vmware-tanzu/velero | 80 | 18 | deployed (Phase 18); backup layer expanded and live restore-validated in Phase B (2026-11-14) |
 | argocd | `argocd` | argoproj/argo-cd (Makefile bootstrap) | -30 | 0.0 | deployed — root app OutOfSync until the repo is live |
 
@@ -139,9 +139,8 @@ Notes:
   redis-operator (Phase 7), Kong (Phase 8),
   postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
   Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
-  kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15) and Velero
-  (Phase 18) are deployed; Tempo (Phase 16) and the KPS radar M2 (#29) remain
-  planned.
+  kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16) and Velero
+  (Phase 18) are deployed; the KPS radar M2 (#29) remains planned.
   The CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
   resources**, not separate catalog components; they are described in
   [backups.md](backups.md) and tracked in `status.md`. The column is flipped
@@ -152,6 +151,7 @@ Notes:
   the `ObjectStore` CRD and the pinned sidecar image; the per-environment
   `ObjectStore` CRs live with the datastore manifests in `postgres-app` at
   wave 20, and the `Cluster`s reference them at wave 30.
+- `tempo` is a Helm chart `grafana/tempo` deployed via the `ApplicationSet` (wave 60, namespace `tempo`). OTLP receivers (gRPC/HTTP) are enabled in base values; `local` uses ephemeral local storage for round-trip validation (not durable), while `dev`/`qa`/`prod` overlays set persistence sizes (object storage backends are environment-specific and may be configured later). See `infrastructure/tempo/README.md`.
 - `postgres-app` is a **dedicated raw `Application` per environment** (not in
   the `ApplicationSet` generator list) and owns two CNPG `Cluster`s in `data`:
   `postgres-app` (application database, `app`/`app`) and `zitadel-db`

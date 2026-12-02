@@ -1,0 +1,15 @@
+# tempo — local profile (developer cluster: minimal, ephemeral-friendly for smoke).
+# Data is not durable by default intent; keep small PVC for round-trip validation.
+
+tempo:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+persistence:
+  enabled: true
+  size: 1Gi

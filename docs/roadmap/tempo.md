@@ -7,15 +7,15 @@ traces correlated with logs/metrics.
 
 No natural phases → issues directly under the project.
 
-- [ ] Issue #21 · Deploy `grafana/tempo`
+- [x] Issue #21 · Deploy `grafana/tempo`
   Depends on: cert-manager (#6)
-  - [ ] `infrastructure/tempo/` values-base + overlays for 4 envs
-        - [ ] envs/local, dev, qa, prod
+  - [x] `infrastructure/tempo/` values-base + overlays for 4 envs
+        - [x] envs/local, dev, qa, prod
         - Commits: `feat(tempo): add chart reference and per-env overlays`
-  - [ ] OTLP ingestion + storage
+  - [x] OTLP ingestion + storage
         Commits: `feat(tempo): otlp ingestion`
-  - [ ] smoke: send a test trace, query it back
+  - [x] smoke: send a test trace, query it back
         Commits: `test(tempo): trace query smoke`
-  - [ ] docs: Work Log row + catalog Status → deployed
+  - [x] docs: Work Log row + catalog Status → deployed
         Commits: `docs(tempo): mark deployed`
   Issue done when: test trace round-trips through Tempo.
