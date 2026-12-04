@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.3.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.2.0...v7.3.0) (2026-12-04)
+
+
+### Features
+
+* **tempo:** deploy monolithic OTLP tracing ([#137](https://github.com/sca-templates/infra-kubernetes/issues/137)) ([c59151a](https://github.com/sca-templates/infra-kubernetes/commit/c59151a48fe060c17971a023488a2ce49b79c086))
+
 ## [7.2.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.1.0...v7.2.0) (2026-12-01)
 
 
