@@ -28,7 +28,7 @@ permissions:
 jobs:
   shared:
     name: Validate
-    uses: sca-templates/CI-CD-Templates/.github/workflows/shared-validate.yml@684819efa838ed7f653723f9f58ed18c48697b37
+    uses: sca-templates/CI-CD-Templates/.github/workflows/shared-validate.yml@1d9c097b3123250c536be14e55d7106873f3e91e
     with:
       markdown: true
       markdown-link-config: .github/markdown-link-check.json

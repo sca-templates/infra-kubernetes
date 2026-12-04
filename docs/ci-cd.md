@@ -88,10 +88,13 @@ guards in [security.md](security.md).
   `v0.1.0` lightweight tag was promoted with it once; the shared template
   covers only the push path — see [versioning.md](versioning.md)).
 - **capture** (hold policy) — runs on the same push. It snapshots the release
-  that was `latest` *before* this push, excluding the tag the push is about to
-  cut, which is what makes the snapshot correct on a re-dispatched run too. It
-  never blocks the release: it hands `finalize` a hint, and `finalize` decides
-  what a missing hint means.
+  that actually held `latest` *before* this push (the GitHub `isLatest`
+  pointer, not the most recently published release), excluding the tag the push
+  is about to cut, so a re-dispatched run is safe. It runs before `sign-tag`
+  (whose force-push publishes the draft and would otherwise make the new
+  release claim `latest`). It never blocks the release: it hands `finalize` a
+  hint, and `finalize` decides what a missing hint means (fail-closed when
+  other releases exist but none held `latest`).
 - **finalize** (hold policy) — runs after `release-please`. It is what makes
   the tag safe to have cut automatically while `latest` stays a human decision;
   see below.
