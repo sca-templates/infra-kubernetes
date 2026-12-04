@@ -16,6 +16,11 @@ No natural phases → issues directly under the project.
         Commits: `feat(tempo): otlp ingestion`
   - [x] smoke: send a test trace, query it back
         Commits: `test(tempo): trace query smoke`
+        Note: the `local` overlay keeps a `10m` CPU request (`250m` limit)
+        because the single-node substrate's request budget is nearly fully
+        allocated and the transient smoke Jobs must still schedule. The
+        `local` Vault raft-snapshot Job init request is lowered to `10m` for
+        the same reason.
   - [x] docs: Work Log row + catalog Status → deployed
         Commits: `docs(tempo): mark deployed`
   Issue done when: test trace round-trips through Tempo.

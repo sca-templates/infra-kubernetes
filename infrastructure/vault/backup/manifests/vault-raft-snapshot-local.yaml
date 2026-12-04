@@ -72,8 +72,12 @@ spec:
                   drop:
                     - ALL
               resources:
+                # The local single-node substrate has ~1930m allocatable CPU and
+                # the catalog consumes almost all of it. Keep this transient
+                # smoke/scheduled Job at 10m so it can schedule; the 500m limit
+                # still allows the snapshot to burst.
                 requests:
-                  cpu: 50m
+                  cpu: 10m
                   memory: 64Mi
                 limits:
                   cpu: 500m
