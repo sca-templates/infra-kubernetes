@@ -69,6 +69,14 @@ spec:
             wave: "60"
             path: loki/manifests
             include: "*-dev.yaml"
+          - name: tempo
+            namespace: tempo
+            chartRepo: https://grafana-community.github.io/helm-charts
+            chart: tempo
+            targetRevision: 3.2.1
+            wave: "60"
+            path: tempo/manifests
+            include: "*.yaml"
           - name: alloy
             namespace: observability
             chartRepo: https://grafana.github.io/helm-charts

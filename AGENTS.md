@@ -73,9 +73,9 @@ live under `infrastructure/<component>/` + `envs/<env>/`.
 | Redis | `data` | `RedisReplication` CR | Cache | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 12) |
 | Zitadel | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | OIDC IdP (ADR-004 E1/E2); edge validated | — | **deployed** (E1/E2 validated) |
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager (M1) | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1; radar M2 #29 planned) |
-| Loki | `loki` | grafana/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | **deployed** (Phase 15 M1) |
+| Loki | `loki` | grafana-community/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | **deployed** (Phase 15 M1) |
 | Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | **deployed** (Phase 15 M2) |
-| Tempo | `tempo` | grafana/tempo | Distributed tracing (OTLP) | [infra-tempo](https://github.com/sca-templates/infra-tempo) | planned (Phase 16) |
+| Tempo | `tempo` | grafana-community/tempo | Distributed tracing (OTLP), monolithic (no Kafka) | [infra-tempo](https://github.com/sca-templates/infra-tempo) | **deployed** (Phase 16) |
 | Velero | `velero` | vmware-tanzu/velero | Cluster backup/restore (local: Floci S3) | [infra-velero](https://github.com/sca-templates/infra-velero) | **deployed** (Phase 18) |
 | ArgoCD | `argocd` | argoproj/argo-cd (Makefile) | GitOps engine | — | **deployed** (Phase 0.0) |
 

@@ -1,0 +1,20 @@
+# tempo — local profile (developer cluster: minimal, ephemeral-friendly for smoke).
+# Data is not durable by default intent; keep small PVC for round-trip validation.
+# Memory: 256Mi is the initial budget; bump to 512Mi only if Tempo 3.x live-store OOMKills.
+# CPU: keep the request at 10m. The single-node local substrate exposes ~1930m
+# allocatable and the catalog already consumes almost all of it; a larger Tempo
+# request leaves the transient smoke Jobs (Vault raft snapshot 10m, telemetrygen
+# 10m) unschedulable. The 250m limit still caps burst usage.
+
+tempo:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+persistence:
+  enabled: true
+  size: 1Gi

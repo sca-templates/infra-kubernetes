@@ -1,0 +1,44 @@
+# tempo — base values (shared across environments; per-env overrides live in
+# envs/<env>/tempo.yaml).
+#
+# Official chart: grafana-community/tempo, served from
+# https://grafana-community.github.io/helm-charts. Tempo 3.x is monolithic here
+# (single binary); no Kafka is required. The chart pin (targetRevision) is set in
+# argocd/apps-<env>.yaml; image tags are pinned here (no `latest`). This repo
+# builds nothing.
+
+fullnameOverride: tempo
+
+tempo:
+  repository: grafana/tempo
+  tag: "3.1.1"
+  pullPolicy: IfNotPresent
+  resources: {}
+  # Receivers are enabled by chart defaults for OTLP in many versions; keep explicit.
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+  # Local/ephemeral storage by default; env overlays override for object storage.
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+      wal:
+        path: /var/tempo/wal
+
+  # Minimal server config; chart may merge. 24h default; chart 3.2.x enforces it.
+  retention: 24h
+
+persistence:
+  enabled: true
+  size: 1Gi
+  # storageClassName left unset (cluster default). Env overlays may override.
+
+service:
+  type: ClusterIP
