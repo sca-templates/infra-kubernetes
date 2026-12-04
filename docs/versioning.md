@@ -54,10 +54,11 @@ them (the path match works per directory, not per file).
    commit (see Deviations). The job checks out the tag's commit first, so the
    GPG import happens inside a git work tree.
 5. The shared flow runs with `latest-policy: hold`: its **`capture`** job
-   snapshots which release was `latest` *before* this push, and its
-   **`finalize`** job then publishes the release, holds it off `latest`, and
-   re-asserts that snapshot. The next section explains why the hold needs two
-   steps and not one, and what the release looks like when they are done.
+   snapshots the release that actually held `latest` *before* this push (the
+   GitHub `isLatest` pointer, not the most recently published release), and
+   its **`finalize`** job then publishes the release, holds it off `latest`,
+   and re-asserts that snapshot. The next section explains why the hold needs
+   two steps and not one, and what the release looks like when they are done.
 
 A merge opens no release PR when its type is `docs`/`chore`/`ci`/`test`, or
 when every file of its `feat`/`fix` falls under an `exclude-paths` directory.
@@ -178,13 +179,14 @@ in that order, and then reads the state back instead of trusting its own writes.
    intended state; a mismatch fails the run. Every write above is idempotent, so
    a failed run is fixed by re-dispatching it.
 
-`capture` runs in parallel with the shared flow and excludes the tag this push
-is about to cut. That exclusion is what makes the snapshot correct in every
-order: whether the release list is read before or after release-please created
-the release, and whether this is the first attempt or a re-dispatch of it, the
-answer is the release that was `latest` *before* this push. It is also why
-`capture` never blocks the release: it hands over a hint, and `finalize` decides
-what a missing hint means.
+`capture` runs before `sign-tag` (whose force-push publishes the draft and makes
+a newly published release claim `latest`) and excludes the tag this push is
+about to cut. It reads the release that actually held the `isLatest` pointer —
+not the newest by `publishedAt`, which would move `latest` forward one cut each
+time (2.0.0 latest + cut 2.0.1 keeps 2.0.0, but + cut 2.0.2 would wrongly pick
+2.0.1). `capture` never blocks the release: it hands over a hint, and
+`finalize` decides what a missing hint means — fail-closed when other published
+releases exist but none held `latest`.
 
 **Accepted deviation:** between the shared flow publishing the draft and the
 PATCH in `finalize`, `latest` points at the new release for a few seconds.
