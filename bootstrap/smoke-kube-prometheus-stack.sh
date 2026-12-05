@@ -149,12 +149,12 @@ for job in node-exporter kube-state-metrics; do
   echo "  job=${job} up"
 done
 
-echo "── smoke(kube-prometheus-stack): port-forward ${GATEWAY_NAMESPACE}/kong-proxy ${KONG_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward service/kong-proxy "${KONG_PORT}:443" >/dev/null 2>&1 &
+echo "── smoke(kube-prometheus-stack): port-forward ${GATEWAY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
+kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
 kong_pid=$!
 for _ in $(seq 1 60); do
-  if curl -ks -o /dev/null "https://127.0.0.1:${KONG_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$kong_pid" 2>/dev/null || fail "port-forward to kong-proxy died"
+  if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
+  kill -0 "$kong_pid" 2>/dev/null || fail "port-forward to proxy service died"
   sleep 1
 done
 
@@ -172,26 +172,26 @@ if kubectl -n "$NAMESPACE" get secret alertmanager-tls -o jsonpath='{.data.ca\.c
 fi
 
 basic="$(printf '%s' "$user_b64" | base64 --decode):$(printf '%s' "$pass_b64" | base64 --decode)"
-grafana_curl=(-fsS "${grafana_verify[@]}" --resolve "${GRAFANA_HOST}:${KONG_PORT}:127.0.0.1")
-alertmanager_curl=(-fsS "${alertmanager_verify[@]}" --resolve "${ALERTMANAGER_HOST}:${KONG_PORT}:127.0.0.1")
+grafana_curl=(-fsS "${grafana_verify[@]}" --resolve "${GRAFANA_HOST}:${EDGE_PORT}:127.0.0.1")
+alertmanager_curl=(-fsS "${alertmanager_verify[@]}" --resolve "${ALERTMANAGER_HOST}:${EDGE_PORT}:127.0.0.1")
 
 echo "── smoke(kube-prometheus-stack): Grafana API via https://${GRAFANA_HOST}"
 health=""
 for attempt in $(seq 1 60); do
   if health="$(curl "${grafana_curl[@]}" -u "$basic" \
-      "https://${GRAFANA_HOST}:${KONG_PORT}/api/health" 2>/dev/null)"; then break; fi
+      "https://${GRAFANA_HOST}:${EDGE_PORT}/api/health" 2>/dev/null)"; then break; fi
   [ "$attempt" -eq 60 ] && fail "Grafana /api/health did not become reachable within 120s"
   sleep 2
 done
 printf '%s' "$health" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"' || fail "Grafana /api/health did not report database=ok"
 curl "${grafana_curl[@]}" -u "$basic" -o /dev/null \
-  "https://${GRAFANA_HOST}:${KONG_PORT}/api/search?limit=1" || fail "Grafana /api/search is not authenticated"
+  "https://${GRAFANA_HOST}:${EDGE_PORT}/api/search?limit=1" || fail "Grafana /api/search is not authenticated"
 
 echo "── smoke(kube-prometheus-stack): Alertmanager config via https://${ALERTMANAGER_HOST}"
 status=""
 for attempt in $(seq 1 60); do
   if status="$(curl "${alertmanager_curl[@]}" \
-      "https://${ALERTMANAGER_HOST}:${KONG_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
+      "https://${ALERTMANAGER_HOST}:${EDGE_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
   [ "$attempt" -eq 60 ] && fail "Alertmanager /api/v2/status did not become reachable within 120s"
   sleep 2
 done

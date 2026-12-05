@@ -119,12 +119,12 @@ kubectl -n "$NAMESPACE" rollout status deployment/zitadel --timeout="$TIMEOUT" >
 kubectl -n "$NAMESPACE" rollout status deployment/zitadel-login --timeout="$TIMEOUT" >/dev/null
 echo "  zitadel + zitadel-login Ready"
 
-echo "── smoke(zitadel): port-forward ${GATEWAY_NAMESPACE}/kong-proxy ${LOCAL_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/kong-proxy" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
+echo "── smoke(zitadel): port-forward ${GATEWAY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
+kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
 pf_pid=$!
 for _ in $(seq 1 60); do
   if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$pf_pid" 2>/dev/null || { echo "FAIL: port-forward to kong-proxy died" >&2; exit 1; }
+  kill -0 "$pf_pid" 2>/dev/null || { echo "FAIL: port-forward to proxy service died" >&2; exit 1; }
   sleep 1
 done
 
@@ -139,7 +139,7 @@ fi
 curl_common=(-fsS "${verify[@]}" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1")
 base_url="https://${HOST}:${LOCAL_PORT}"
 
-echo "── smoke(zitadel): wait for Kong to serve ${HOST} with secret/${TLS_SECRET}"
+echo "── smoke(zitadel): wait for edge to serve ${HOST} with secret/${TLS_SECRET}"
 discovery=""
 for attempt in $(seq 1 60); do
   if discovery="$(curl "${curl_common[@]}" "${base_url}/.well-known/openid-configuration" 2>/dev/null)" \
@@ -147,9 +147,9 @@ for attempt in $(seq 1 60); do
     break
   fi
   if [ "$attempt" -eq 60 ]; then
-    echo "FAIL: Kong did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
+    echo "FAIL: edge did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
     curl "${curl_common[@]}" -o /dev/null "${base_url}/.well-known/openid-configuration" >&2 || true
-    kubectl -n "$GATEWAY_NAMESPACE" logs deployment/kong -c ingress-controller --tail=50 >&2 2>/dev/null || true
+    kubectl -n "$GATEWAY_NAMESPACE" get pods -o wide >&2 2>/dev/null || true
     exit 1
   fi
   sleep 2
