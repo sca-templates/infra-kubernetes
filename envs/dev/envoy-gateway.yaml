@@ -1,0 +1,13 @@
+# envoy-gateway — dev profile (shared integration).
+# TODO: validate keys against chart v1.10.0; adjust control-plane footprint as needed.
+
+deployment:
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  replicas: 1

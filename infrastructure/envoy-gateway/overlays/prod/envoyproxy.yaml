@@ -1,0 +1,15 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: envoy-proxy
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: LoadBalancer
+        # TODO: add EKS NLB annotations (target type, cross-zone, preserve client IP) as required.
+      envoyDeployment:
+        replicas: 2
+        # TODO: tune resources, graceful shutdown, pinned proxy image, HPA/PDB/anti-affinity/topology spread as supported by EG v1.10.0.

@@ -1,0 +1,28 @@
+# envoy-gateway — base values (shared across environments).
+# Official chart: envoyproxy/gateway-helm (OCI), pinned via argocd/envoy-gateway-<env>.yaml.
+# TODO: confirm whether CRDs are installed by the chart (deps crds with condition crds.enabled, chart v0.0.0)
+# in v1.10.0. If CRDs are missing in the cluster, ensure the chart installs them or manage CRDs separately.
+# Do not set floating tags; control-plane images are chart-managed unless overridden (pin only if required).
+
+createNamespace: false
+
+config:
+  envoyGateway:
+    gateway:
+      controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    provider:
+      type: Kubernetes
+    logging:
+      level:
+        default: info
+    extensionApis: {}
+
+topologyInjector:
+  enabled: true
+
+certgen:
+  job:
+    ttlSecondsAfterFinished: 30
+
+# TODO: override control-plane deployment resources/replicas/HPA/PDB in env overlays or here if shared.
+# The data plane (proxy) is managed via EnvoyProxy resources in overlays/<env>/ (see below).

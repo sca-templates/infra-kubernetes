@@ -1,0 +1,53 @@
+# envoy-gateway-prod — Envoy Gateway control plane, DEDICATED Application (wave 20).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: envoy-gateway-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "20"
+spec:
+  project: default
+  sources:
+    - repoURL: oci://docker.io/envoyproxy
+      chart: gateway-helm
+      targetRevision: v1.10.0
+      helm:
+        releaseName: eg
+        valueFiles:
+          - $values/infrastructure/envoy-gateway/values-base.yaml
+          - $values/envs/prod/envoy-gateway.yaml
+    - repoURL: "{{GIT_REPO_URL}}"
+      targetRevision: "{{GIT_TARGET_BRANCH}}"
+      ref: values
+    - repoURL: "{{GIT_REPO_URL}}"
+      targetRevision: "{{GIT_TARGET_BRANCH}}"
+      path: infrastructure/envoy-gateway/overlays/prod
+      directory:
+        recurse: true
+  ignoreDifferences:
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      jqPathExpressions:
+        - .spec.versions[].schema
+        - .status
+        - .spec.conversion
+        - .spec.names.listKind
+        - .spec.preserveUnknownFields
+    # TODO: add ignore rules if certgen/webhook Secrets or webhook caBundle drift (verify after first sync).
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: envoy-gateway-system
+  syncPolicy:
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - ApplyOutOfSyncOnly=true
