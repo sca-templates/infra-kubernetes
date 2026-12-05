@@ -1,0 +1,21 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sca-edge
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    # TODO: define https-platform listeners per host (zitadel, grafana, alertmanager, demo) with certificateRefs
+    # to Secrets in namespace edge, and allowedRoutes from namespaces with label edge-access=platform (or as decided).
+    # TODO: define https-apps listener with hostname wildcard *.apps.<env-domain>, certificate wildcard in edge,
+    # allowedRoutes from namespaces with label edge-access=apps.
+  # TODO: refine listener structure to match the final decision in the plan (one listener per platform host vs shared).

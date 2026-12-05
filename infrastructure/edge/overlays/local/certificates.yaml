@@ -1,0 +1,8 @@
+# TODO: create cert-manager Certificate resources in namespace edge for:
+# - platform hosts (zitadel.local, grafana.local, alertmanager.local, envoy.local/demo host as needed)
+# - wildcard *.apps.<env-domain> (issuer depends on env: local often self-signed/sca-ca; dev/qa/prod may use DNS01)
+# Ensure Gateway references Secret names in the same namespace (edge). No ReferenceGrant needed for Secrets.
+apiVersion: v1
+kind: List
+metadata: {}
+items: []

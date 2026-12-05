@@ -1,0 +1,25 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: envoy-demo
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  parentRefs:
+    - name: sca-edge
+      # TODO: set sectionName to the HTTPS listener that serves the demo host (e.g. https-platform).
+  hostnames:
+    # TODO: replace with env-specific demo host (plan example: envoy.local).
+    - envoy.local
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /demo
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: envoy-demo-direct-response

@@ -1,0 +1,4 @@
+# edge — local profile (Envoy Gateway edge resources).
+# TODO: set platform hosts (e.g. zitadel.local, grafana.local, alertmanager.local, envoy.local)
+# and wildcard for apps: *.apps.local.sca.internal (adjust to match cluster DNS/TLS strategy).
+placeholder: true

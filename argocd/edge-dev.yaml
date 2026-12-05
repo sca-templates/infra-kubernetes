@@ -1,0 +1,35 @@
+# edge-dev — Edge Gateway API resources (Gateway, routes, certs), DEDICATED Application (wave 21).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: edge-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "21"
+spec:
+  project: default
+  sources:
+    - repoURL: "{{GIT_REPO_URL}}"
+      targetRevision: "{{GIT_TARGET_BRANCH}}"
+      path: infrastructure/edge/overlays/dev
+      directory:
+        recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: edge
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - ApplyOutOfSyncOnly=true
