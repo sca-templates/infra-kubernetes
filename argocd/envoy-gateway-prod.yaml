@@ -11,9 +11,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: oci://docker.io/envoyproxy
-      chart: gateway-helm
-      targetRevision: v1.10.0
+    - repoURL: "{{GIT_REPO_URL}}"
+      targetRevision: "{{GIT_TARGET_BRANCH}}"
+      path: infrastructure/charts/gateway-helm
       helm:
         releaseName: eg
         valueFiles:

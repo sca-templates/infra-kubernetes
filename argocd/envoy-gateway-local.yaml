@@ -1,7 +1,7 @@
 # envoy-gateway-local — Envoy Gateway control plane, DEDICATED Application (wave 20).
 #
-# Multi-source: OCI chart `oci://docker.io/envoyproxy/gateway-helm` pinned to
-# v1.10.0 + `$values` (base + env overlay) + repo path with GatewayClass/EnvoyProxy
+# Multi-source: chart packaged in-repo (`infrastructure/charts/gateway-helm`,
+# v1.10.0) + `$values` (base + env overlay) + repo path with GatewayClass/EnvoyProxy
 # overlays for this env.
 #
 # TODO: verify CRD handling for chart v1.10.0 (deps crds.enabled). If CRDs are
@@ -19,9 +19,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: oci://docker.io/envoyproxy
-      chart: gateway-helm
-      targetRevision: v1.10.0
+    - repoURL: "{{GIT_REPO_URL}}"
+      targetRevision: "{{GIT_TARGET_BRANCH}}"
+      path: infrastructure/charts/gateway-helm
       helm:
         releaseName: eg
         valueFiles:

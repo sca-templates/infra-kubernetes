@@ -1,5 +1,6 @@
 # envoy-gateway — base values (shared across environments).
-# Official chart: envoyproxy/gateway-helm (OCI), pinned via argocd/envoy-gateway-<env>.yaml.
+# Chart packaged in-repo at `infrastructure/charts/gateway-helm` (envoyproxy/gateway-helm, v1.10.0);
+# pinned via argocd/envoy-gateway-<env>.yaml.
 # TODO: confirm whether CRDs are installed by the chart (deps crds with condition crds.enabled, chart v0.0.0)
 # in v1.10.0. If CRDs are missing in the cluster, ensure the chart installs them or manage CRDs separately.
 # Do not set floating tags; control-plane images are chart-managed unless overridden (pin only if required).

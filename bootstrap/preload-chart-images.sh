@@ -233,22 +233,32 @@ catalog_images() {
       | jq -r '[.name, .namespace, .chartRepo, .chart, .targetRevision] | @tsv')
   done < <(find "argocd/messaging/${env}" -maxdepth 1 -type f -name '*.yaml' 2>/dev/null | sort)
 
-  # Dedicated Applications (not part of the ApplicationSet), e.g. kong.
+  # Dedicated Applications (not part of the ApplicationSet), e.g. kong / envoy-gateway (path chart).
   while IFS= read -r f; do
     case "${f}" in
       */apps-* | */messaging-* | */root-app-* | */services-* | *-smoke*) continue ;;
     esac
-    while IFS=$'\t' read -r repo chart version; do
-      [ -n "${chart}" ] || continue
+    # Chart sources: repoURL+chart+targetRevision (OCI or HTTP) or repoURL+path (local chart in repo).
+    while IFS=$'\t' read -r repo chart version chart_path; do
       local args=()
-      mapfile -d '' -t args < <(helm_chart_args "$(basename "${f}" .yaml)-preload" "${repo}" "${chart}" "${version}")
+      if [ -n "${chart_path}" ]; then
+        # Local/in-repo chart (no remote repo/version fetch needed).
+        args=("${f##*/}-preload" "${chart_path}")
+      elif [ -n "${chart}" ]; then
+        mapfile -d '' -t args < <(helm_chart_args "${f##*/}-preload" "${repo}" "${chart}" "${version}")
+      else
+        continue
+      fi
       while IFS= read -r file; do
         file="${file#\$values/}"
         [ -f "${file}" ] && args+=(-f "${file}")
       done < <(npx --yes js-yaml@4.1.0 "${f}" | jq -r '.spec.sources[0].helm.valueFiles[]?')
       images+="$(render_images "${args[@]}")"$'\n'
     done < <(npx --yes js-yaml@4.1.0 "${f}" \
-      | jq -r '.spec.sources[0] | select(.chart != null) | [.repoURL, .chart, .targetRevision] | @tsv')
+      | jq -r '.spec.sources[0]
+               | if .chart != null then [.repoURL, .chart, .targetRevision, ""] | @tsv
+                 elif .path != null then ["", "", "", .path] | @tsv
+                 else empty end')
 
     # Raw-manifest Applications (e.g. postgres-app): resolve the images their
     # included files pin, so datastore images are preloaded too. Chart sources
