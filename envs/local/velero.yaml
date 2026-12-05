@@ -15,20 +15,20 @@ configuration:
   # No CSI snapshot driver on the local k3s substrate.
   volumeSnapshotLocation: []
 
-  schedules:
-    critical-namespaces:
-      disabled: false
-      schedule: "0 2 * * *"
-      template:
-        includedNamespaces:
-          - data
-          - vault
-          - zitadel
-          - envoy-gateway-system
-          - edge
-          - cert-manager
-        ttl: 168h0m0s
-        snapshotVolumes: false
+schedules:
+  critical-namespaces:
+    disabled: false
+    schedule: "0 2 * * *"
+    template:
+      includedNamespaces:
+        - data
+        - vault
+        - zitadel
+        - envoy-gateway-system
+        - edge
+        - cert-manager
+      ttl: 168h0m0s
+      snapshotVolumes: false
 
 resources:
   requests:

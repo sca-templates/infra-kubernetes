@@ -153,6 +153,24 @@ find_k3s_container() {
 }
 
 # ── image resolution ────────────────────────────────────────────────────────
+# helm_chart_args <release> <repo> <chart> <version> [...extra]
+# Build the `helm template` arguments for a chart source. Helm does not accept
+# `--repo` for OCI registries: the chart is addressed as `oci://<registry>/<chart>`
+# (or `<repo>` when the repoURL already names the chart).
+helm_chart_args() {
+  local release="$1" repo="$2" chart="$3" version="$4"
+  shift 4
+  if [[ "${repo}" == oci://* ]]; then
+    local ref="${repo}"
+    [[ "${ref}" == */"${chart}" ]] || ref="${repo%/}/${chart}"
+    printf '%s\0%s\0--version\0%s\0' "${release}" "${ref}" "${version}"
+  else
+    printf '%s\0%s\0--repo\0%s\0--version\0%s\0' \
+      "${release}" "${chart}" "${repo}" "${version}"
+  fi
+  printf '%s\0' "$@"
+}
+
 render_images() {
   # Print the unique image refs of one rendered chart. Refs without a tag or
   # digest are dropped: `docker pull repo` would resolve a different image.
@@ -188,7 +206,9 @@ catalog_images() {
   # ApplicationSet elements rendered by the real app-of-apps.
   while IFS=$'\t' read -r name ns repo chart version; do
     [ -n "${name}" ] || continue
-    local args=("${name}-preload" "${chart}" --repo "${repo}" --version "${version}" --namespace "${ns}")
+    local args=()
+    mapfile -d '' -t args < <(helm_chart_args "${name}-preload" "${repo}" "${chart}" "${version}")
+    args+=(--namespace "${ns}")
     for file in "infrastructure/${name}/values-base.yaml" "envs/${env}/${name}.yaml"; do
       [ -f "${file}" ] && args+=(-f "${file}")
     done
@@ -202,7 +222,9 @@ catalog_images() {
   while IFS= read -r f; do
     while IFS=$'\t' read -r name ns repo chart version; do
       [ -n "${name}" ] || continue
-      local args=("${name}-preload" "${chart}" --repo "${repo}" --version "${version}" --namespace "${ns}")
+      local args=()
+      mapfile -d '' -t args < <(helm_chart_args "${name}-preload" "${repo}" "${chart}" "${version}")
+      args+=(--namespace "${ns}")
       for file in "infrastructure/${name}/values-base.yaml" "envs/${env}/${name}.yaml"; do
         [ -f "${file}" ] && args+=(-f "${file}")
       done
@@ -218,7 +240,8 @@ catalog_images() {
     esac
     while IFS=$'\t' read -r repo chart version; do
       [ -n "${chart}" ] || continue
-      local args=("$(basename "${f}" .yaml)-preload" "${chart}" --repo "${repo}" --version "${version}")
+      local args=()
+      mapfile -d '' -t args < <(helm_chart_args "$(basename "${f}" .yaml)-preload" "${repo}" "${chart}" "${version}")
       while IFS= read -r file; do
         file="${file#\$values/}"
         [ -f "${file}" ] && args+=(-f "${file}")
