@@ -61,18 +61,24 @@ service:
   port: 80
   targetPort: http
 
-# -- Ingress (Kong gateway class, JWT plugin placeholder)
-ingress:
+# -- HTTPRoute (Envoy Gateway). Services create only their HTTPRoute; the namespace
+# must carry label edge-access=apps (see onboarding docs). parentRef targets Gateway sca-edge.
+httpRoute:
   enabled: false
-  className: kong
   annotations: {}
-  # konghq.com/plugins: jwt-auth
-  hosts: []
-  # - host: service.local
-  #   paths:
-  #     - path: /
-  #       pathType: Prefix
-  tls: []
+  parentRef:
+    name: sca-edge
+    namespace: edge
+    sectionName: https-apps
+  # Hostnames must match *.apps.<environment-domain> (validated in deployment workflow).
+  hostnames: []
+  # - service.apps.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+  # TLS is terminated at the Gateway; no per-route tls block.
 
 # -- HorizontalPodAutoscaler (optional)
 autoscaling:
