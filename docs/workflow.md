@@ -8,7 +8,7 @@ cluster. Companion to [architecture.md](architecture.md) (the *state*) and
 
 - The repository is the single source of truth **for the platform catalog**.
   `make bootstrap` seeds the catalog wiring (`apps-<env>` +
-  `messaging-<env>` + `kong-<env>`) into each environment cluster's ArgoCD and
+  `messaging-<env>` + `legacy edge gateway-<env>`) into each environment cluster's ArgoCD and
   applies the root `Application`
   (`argocd/root-app-<env>.yaml`, which owns the services registry); sync policies
   follow ADR-003.
@@ -26,7 +26,7 @@ cluster. Companion to [architecture.md](architecture.md) (the *state*) and
 
 ## Change → deploy flow (platform components)
 
-This is the flow for the platform catalog (Vault, Kong, …). Services use the
+This is the flow for the platform catalog (Vault, legacy edge gateway, …). Services use the
 sync-based flow in
 [Services (app-repo-as-source)](#services-app-repo-as-source) instead.
 
@@ -44,7 +44,7 @@ graph LR
 
 1. **Author**: edit only the files the change owns (component + its env
    overlays), run `make validate-static`, commit with a conventional message
-   per logical change (`feat(vault): …`, `fix(kong): …`). Group the related
+   per logical change (`feat(vault): …`, `fix(legacy edge gateway): …`). Group the related
    commits into one or more reviewed PRs as the change dictates — grouping is
    a judgment call, not a fixed rule.
 2. **CI**: static suite always; from Phase 1 a *selective* cluster smoke of the

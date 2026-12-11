@@ -78,7 +78,6 @@ httpRoute:
         - path:
             type: PathPrefix
             value: /
-  # TLS is terminated at the Gateway; no per-route tls block.
 
 # -- HorizontalPodAutoscaler (optional)
 autoscaling:

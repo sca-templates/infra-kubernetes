@@ -15,5 +15,6 @@ rules:
 
 ignore: |
   charts/**/templates/**
+  infrastructure/charts/gateway-helm/**
   .github/checkov-baseline.json
   .generated/

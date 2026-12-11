@@ -15,4 +15,3 @@ spec:
       envoyDeployment:
         replicas: 1
         # TODO: set pod resources, graceful shutdown, and pinned proxy image if supported by this schema.
-  # TODO: confirm schema fields (provider.kubernetes.envoyService.ports mapping, etc.) against EG v1.10.0 docs/manifests.
