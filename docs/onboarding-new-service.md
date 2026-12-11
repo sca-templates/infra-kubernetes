@@ -7,7 +7,7 @@ syncs the environment's ArgoCD Application to a selected commit. This page is
 the per-service **add checklist**; the deployment model it implements is in
 [workflow.md](workflow.md#services-app-repo-as-source).
 
-> This is **not** the catalog flow. Platform components (Vault, Kong, …) are
+> This is **not** the catalog flow. Platform components (Vault, Envoy Gateway, …) are
 > centralized in `infrastructure/<component>/` and follow the checklist in
 > [roadmap.md](roadmap.md). Services are self-owned.
 
@@ -202,7 +202,7 @@ Registration, namespace or secrets changes still touch the registry.
 
 ## 6. Platform integration (once ready)
 
-- Expose it behind Kong (Phase 8) so it is not reachable out-of-band.
+- Expose it behind the platform edge (Envoy Gateway) so it is not reachable out-of-band.
 - Add its `ServiceMonitor` to the radar set (Phase 14 design,
   [observability-radar.md](observability-radar.md)).
 - Back it up with a Velero schedule/namespace label (Phase 18).

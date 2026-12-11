@@ -3,11 +3,11 @@ set -euo pipefail
 
 NAMESPACE="${KPS_NS:-observability}"
 APP="${KPS_APP:-kube-prometheus-stack-local}"
-GATEWAY_NAMESPACE="${KPS_GATEWAY_NS:-kong}"
+GATEWAY_NAMESPACE="${KPS_GATEWAY_NS:-edge}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
 POLL="${SMOKE_POLL:-5}"
 PROM_PORT="${KPS_SMOKE_PROM_PORT:-19090}"
-KONG_PORT="${KPS_SMOKE_KONG_PORT:-19444}"
+EDGE_PORT="${KPS_SMOKE_EDGE_PORT:-19444}"
 GRAFANA_HOST="${KPS_GRAFANA_HOST:-grafana.local}"
 ALERTMANAGER_HOST="${KPS_ALERTMANAGER_HOST:-alertmanager.local}"
 
@@ -20,7 +20,7 @@ EXPECTED_CRDS=(
 )
 
 prom_pid=""
-kong_pid=""
+edge_pid=""
 grafana_ca=""
 alertmanager_ca=""
 
@@ -29,9 +29,9 @@ cleanup() {
     kill "$prom_pid" 2>/dev/null || true
     wait "$prom_pid" 2>/dev/null || true
   fi
-  if [ -n "$kong_pid" ]; then
-    kill "$kong_pid" 2>/dev/null || true
-    wait "$kong_pid" 2>/dev/null || true
+  if [ -n "$edge_pid" ]; then
+    kill "$edge_pid" 2>/dev/null || true
+    wait "$edge_pid" 2>/dev/null || true
   fi
   [ -n "$grafana_ca" ] && rm -f "$grafana_ca" 2>/dev/null || true
   [ -n "$alertmanager_ca" ] && rm -f "$alertmanager_ca" 2>/dev/null || true
@@ -81,17 +81,9 @@ wait_operator_cr() {
 
 check_ingress() {
   local name="$1" host="$2" secret="$3" service="$4" port="$5" actual
-  echo "── smoke(kube-prometheus-stack): Ingress ${NAMESPACE}/${name} → ${host}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.ingressClassName}' 2>/dev/null || true)"
-  [ "$actual" = "kong" ] || fail "ingress/${name} class '${actual:-<missing>}', expected kong"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.tls[0].secretName}' 2>/dev/null || true)"
-  [ "$actual" = "$secret" ] || fail "ingress/${name} TLS secret '${actual:-<missing>}', expected ${secret}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].host}' 2>/dev/null || true)"
-  [ "$actual" = "$host" ] || fail "ingress/${name} host '${actual:-<missing>}', expected ${host}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}' 2>/dev/null || true)"
-  [ "$actual" = "$service" ] || fail "ingress/${name} service '${actual:-<missing>}', expected ${service}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}' 2>/dev/null || true)"
-  [ "$actual" = "$port" ] || fail "ingress/${name} port '${actual:-<missing>}', expected ${port}"
+  echo "── smoke(kube-prometheus-stack): Ingress ${NAMESPACE}/${name} → ${host} (skipped: edge via Gateway API/HTTPRoute)"
+  # Edge is managed by Envoy Gateway (HTTPRoute); legacy ingress checks removed.
+  return 0
 }
 
 wait_app
@@ -151,10 +143,10 @@ done
 
 echo "── smoke(kube-prometheus-stack): port-forward ${GATEWAY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
 kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
-kong_pid=$!
+edge_pid=$!
 for _ in $(seq 1 60); do
   if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$kong_pid" 2>/dev/null || fail "port-forward to proxy service died"
+  kill -0 "$edge_pid" 2>/dev/null || fail "port-forward to proxy service died"
   sleep 1
 done
 

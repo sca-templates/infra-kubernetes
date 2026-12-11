@@ -18,7 +18,7 @@ live in [architecture.md](architecture.md).
 | **Operator**       | Controller + CRDs; reconciles the cluster toward a desired state (CNPG, redis-operator, cert-manager, ESO, NACK)                            |
 | **promote-test**   | Validating an env overlay (dev/qa/prod) on a local (Floci emulated EKS) cluster before promotion ([workflow.md](workflow.md))                 |
 | **radar**          | The alert/notification layer (PrometheusRules severity `info`) that flags prod sync windows ([observability-radar.md](observability-radar.md)) |
-| **SSA**            | Server-Side Apply, a sync strategy; deliberately **not** global in this repo (breaks Kong's flat CRDs)                                         |
+| **SSA**            | Server-Side Apply, a sync strategy; deliberately **not** global in this repo (see `docs/architecture.md`)                                         |
 | **SSOT**           | Single source of truth — the repo (GitOps) and Vault (secrets)                                                                                 |
 
 ## Components
@@ -32,9 +32,9 @@ live in [architecture.md](architecture.md).
 | **NATS JetStream**            | Event backbone (ADR-005); idle tier (no `Stream`/`Consumer` CRs), optional per env. NATS migration C1–C4; see [messaging.md](messaging.md) |
 | **NACK**                      | NATS Controller for Kubernetes: installs the `Stream`/`Consumer` CRDs and reconciles them. NATS migration C1–C4; see [messaging.md](messaging.md) |
 | **redis-operator**            | Redis operator (`Redis` CR). Phases 7/12                                                   |
-| **Kong**                      | API gateway (DB-less, dedicated `Application`, no SSA). Phase 8                            |
+| **Envoy Gateway**             | Gateway API control plane and edge data plane (Envoy). Deployed (see `docs/architecture.md`). |
 | **Keycloak**                  | Former OIDC IdP (realm `sca`). Phase 13; retired in ADR-004 E4 and replaced by Zitadel |
-| **Zitadel**                   | Sole OIDC IdP; internal h2c with `zitadel-db` and a validated Kong/TLS edge (ADR-004 E1/E2) |
+| **Zitadel**                   | Sole OIDC IdP; internal h2c with `zitadel-db` behind the Envoy Gateway TLS edge (ADR-004 E1/E2) |
 | **kube-prometheus-stack**     | Prometheus + Grafana + Alertmanager + the `ServiceMonitor`/`PrometheusRule` CRDs. Phase 14 |
 | **Loki / Alloy / Tempo**      | Log aggregation / pod-log shipping (deployed, Phase 15 M1/M2) / distributed tracing (OTLP, deployed Phase 16, monolithic) |
 | **Floci S3**                  | Local S3 emulator in the cloud/EKS tooling; Velero's local backup backend                   |

@@ -29,7 +29,7 @@ graph LR
   by label, not Helm values: `serviceMonitorSelectorNilUsesHelmValues: false` /
   `ruleSelectorNilUsesHelmValues: false`, so the radar M2 objects will be picked
   up by the `app.kubernetes.io/name` label.
-- **Radar ServiceMonitors**: component-level `ServiceMonitor`s (Kong, Vault,
+- **Radar ServiceMonitors**: component-level `ServiceMonitor`s (Envoy Gateway, Vault,
   etc.) are designed to feed platform dashboards; the manifests are M2 (#29),
   not part of the deployed M1 stack.
 - **Radar PrometheusRules**: the alert set described below, still M2 (#29).
@@ -60,4 +60,4 @@ Alertmanager routing lives in Vault (`secret/platform/alertmanager`,
   `repoServer.metrics.enabled`) is intended to feed `ProdSyncPending`; those
   flags are part of the ArgoCD install (Phase 0.0), but the rule is M2.
 - `make port-forward APP=prometheus|grafana` is the local way to reach the UI;
-  Grafana and Alertmanager are also served through Kong with `sca-ca` TLS.
+  Grafana and Alertmanager are also served through the platform edge with `sca-ca` TLS.

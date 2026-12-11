@@ -19,7 +19,7 @@
 #       every platform Application for <env>: the `argocd/apps-<env>.yaml`
 #       ApplicationSet elements, the optional `argocd/messaging-<env>.yaml`
 #       descriptors (`argocd/messaging/<env>/*.yaml`) and the dedicated
-#       Applications (`argocd/*-<env>.yaml`, e.g. kong), rendered with the same
+#       Applications (`argocd/*-<env>.yaml`, e.g. dedicated gateway/edge apps), rendered with the same
 #       values files ArgoCD uses
 #       (`infrastructure/<c>/values-base.yaml` + `envs/<env>/<c>.yaml`)
 #
@@ -233,7 +233,7 @@ catalog_images() {
       | jq -r '[.name, .namespace, .chartRepo, .chart, .targetRevision] | @tsv')
   done < <(find "argocd/messaging/${env}" -maxdepth 1 -type f -name '*.yaml' 2>/dev/null | sort)
 
-  # Dedicated Applications (not part of the ApplicationSet), e.g. kong / envoy-gateway (path chart).
+  # Dedicated Applications (not part of the ApplicationSet), e.g. envoy-gateway/edge (path charts).
   while IFS= read -r f; do
     case "${f}" in
       */apps-* | */messaging-* | */root-app-* | */services-* | *-smoke*) continue ;;

@@ -402,10 +402,9 @@ Floci's EKS backing, not ArgoCD-managed).
   app-of-apps wiring host-side (`make bootstrap ENV=local`, which resolves the
   ArgoCD manifests' `repoURL`/`targetRevision` to the PR head via the `sed` seam),
   after which ArgoCD reconciles the **real app-of-apps** (ApplicationSet
-   `platform-local` → the optional `messaging-local`, the dedicated `kong-local`,
-   `postgres-app-local`, `redis-local` and
+   `platform-local` → the optional `messaging-local`, dedicated edge/gateway, `postgres-app-local`, `redis-local` and
    `zitadel-local`), gates every platform Application (`<name>-local`, plus
-  NATS/NACK when their descriptors exist; Kong included), seeds Vault
+  NATS/NACK when their descriptors exist), seeds Vault
   (it is born sealed, so
   it can only report `Healthy` once `seed-vault.sh` ran), then gates the whole
   catalog on `Synced/Healthy`, runs the touched component smoke(s), the EKS check
@@ -415,7 +414,7 @@ Floci's EKS backing, not ArgoCD-managed).
   substrate and installs the D3 CNI substrate, `make smoke COMPONENT=cni`
   verifies it before anything is rendered, `make bootstrap ENV=local` seeds the platform `ApplicationSet`, the
   optional `messaging-local` ApplicationSet and the dedicated
-   `kong-local`/`postgres-app-local`/
+   dedicated edge/gateway, `postgres-app-local`/
    `redis-local`/`zitadel-local` apps from the PR head and applies the
   catalog, the
   catalog is gated `Synced` → Vault seeded → `Synced/Healthy`, and the touched
@@ -442,27 +441,21 @@ Floci's EKS backing, not ArgoCD-managed).
 ### Zitadel smoke (E1/E2)
 
 `make smoke COMPONENT=zitadel` (`bootstrap/smoke-zitadel.sh`) proves the
-identity plane and the real Kong/TLS edge:
+identity plane and the Envoy Gateway/TLS edge:
 
 - **Secrets** — the three ExternalSecrets (`zitadel-masterkey`,
   `zitadel-db-credentials`, `zitadel-login-session`) reach `SecretSynced`; the
   DSN names `dbname=zitadel` and the Login cookie secret is at least 32 bytes.
 - **Bootstrap** — `Job/zitadel-init` and `Job/zitadel-setup` complete, then both
   `Deployment/zitadel` and `Deployment/zitadel-login` roll out.
-- **Edge TLS** — `Certificate/zitadel-tls` is Ready from `sca-ca`; the Kong
-  Ingresses `zitadel-api` and `zitadel-login` use class `kong` and bind that
-  Secret. `zitadel-api` advertises protocols `https,grpcs`, and the `zitadel`
-  Service advertises `konghq.com/protocol: grpc` so Kong reaches the h2c
-  upstream. The provider decision is in
-  [ADR-004](adr/adr-004-keycloak-to-zitadel.md).
-- **Discovery** — port-forward `kong-proxy` TLS to `ZITADEL_SMOKE_PORT`
+- **Edge TLS** — `Certificate/zitadel-tls` is Ready from `sca-ca`; edge routes for `zitadel-api` and `zitadel-login` are configured via Gateway API (see `infrastructure/zitadel/`) and bind that Secret. The upstream is h2c/gRPC as required by Zitadel; see [ADR-004](adr/adr-004-keycloak-to-zitadel.md).
+- **Discovery** — port-forward the edge Gateway service TLS to `ZITADEL_SMOKE_PORT`
   (default `19443`), resolve `zitadel.local` locally and verify the served chain
   with the CA from `secret/zitadel-tls`. The issuer must be canonical
   `https://zitadel.local` (`ExternalPort: 443`; non-standard ports are ignored
   by Zitadel `v4.19.2`, see the [Deviations log](architecture.md#deviations-log)),
   and `authorization_endpoint`, `token_endpoint` and `jwks_uri` must be present.
-- **Login UI** — `/ui/v2/login/ready` returns through the dedicated
-  `zitadel-login` Ingress. Service-side OIDC client flows are covered by the
+- **Login UI** — `/ui/v2/login/ready` returns through the login route. Service-side OIDC client flows are covered by the
   [E3 cutover runbook](zitadel-cutover.md).
 
 ### Environment profile: `local` (not `qa`)

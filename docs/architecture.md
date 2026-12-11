@@ -27,8 +27,7 @@ resolves the `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` placeholders host-side):
   (git files generator over `argocd/messaging/<env>/*.yaml`): the descriptor
   files toggle NATS/NACK per environment; see [messaging.md](messaging.md) for
   the procedure.
-- `argocd/kong-<env>.yaml` — the **dedicated Kong `Application`** (flat-schema
-  CRDs, no SSA), seeded the same way.
+- dedicated edge Applications per environment (`envoy-gateway-<env>`, `edge-<env>`), seeded the same way.
 - `argocd/root-app-<env>.yaml` — the root `Application` (present for
   `dev`/`qa`/`prod`; `local` has none) that owns the **services registry**.
 - `argocd/services-<env>.yaml` — the **services registry** (app-repo-as-source):
@@ -39,8 +38,7 @@ resolves the `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` placeholders host-side):
   [workflow.md](workflow.md#services-app-repo-as-source) and
   [onboarding-new-service.md](onboarding-new-service.md).
 
-There is **no global `ServerSideApply`**; Kong, `postgres-app`, Redis and
-Zitadel are dedicated per-environment `Application`s (see [Sync-wave map](#sync-wave-map)
+There is **no global `ServerSideApply`** for some components; `postgres-app`, Redis, Zitadel and the edge Applications follow their per-application strategy (see [Sync-wave map](#sync-wave-map)
 and the [Deviations log](#deviations-log)).
 Nothing is deployed by hand after `make bootstrap`.
 
@@ -51,7 +49,7 @@ graph TD
     subgraph Git["infra-kubernetes"]
         MK["make bootstrap (sed seam)"] --> B["ApplicationSet apps-<env>.yaml"]
         MK --> M["ApplicationSet messaging-<env>.yaml"]
-        MK --> K["Application kong-<env>.yaml"]
+        MK --> EG["Applications envoy-gateway-<env> / edge-<env>"]
         A["root-app-<env>.yaml (dev/qa/prod)"] --> S["ApplicationSet services-<env>.yaml"]
     end
     subgraph ArgoCD["ArgoCD (per environment)"]
@@ -70,7 +68,8 @@ graph TD
         C --> C4[Zitadel]
     end
     subgraph Edge["Edge & Mesh"]
-        D --> D1[Kong]
+        D --> D1[Envoy Gateway]
+        D --> D2[Edge]
     end
     subgraph Data["Data"]
         E --> E1[CloudNativePG / postgres-app + zitadel-db]
@@ -117,12 +116,12 @@ their own repositories — see
 | cloudnative-pg | `cloudnative-pg` | cloudnative-pg/cloudnative-pg | -10 | 5 | deployed (Phase 5) |
 | plugin-barman-cloud | `cloudnative-pg` | cloudnative-pg/plugin-barman-cloud | 10 | — (#121) | deployed (#121) |
 | redis-operator | `data` | ot-container-kit/redis-operator | -10 | 7 | deployed (Phase 7) |
-| kong | `kong` | kong/kong (DB-less) | 20 | 8 | deployed (Phase 8) |
+| Envoy Gateway + Edge | Gateway API (Envoy) | 20/21 | migration | deployed |
 | postgres-app (+ zitadel-db) | `data` | CNPG `Cluster` CRs (raw) | 40 | 10 | deployed (Phase 10 + ADR-004 E1/E4) |
 | nats (JetStream) | `data` | nats/nats (JetStream) | 40 | — | deployed (NATS migration C1–C4, idle; optional per env) |
 | nack (JetStream controller) | `nats` | nats/nack | 50 | — | deployed (NATS migration C1–C4; optional per env) |
 | redis (CR) | `data` | `RedisReplication` CR | 40 | 12 | deployed (Phase 12) |
-| zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
+| zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Envoy Gateway) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1; radar M2 #29 planned) |
 | loki | `loki` | grafana-community/loki | 60 | 15 | deployed (Phase 15 M1) |
 | alloy | `observability` | grafana/alloy | 70 | 15 | deployed (Phase 15 M2) |
@@ -135,9 +134,9 @@ Notes:
 - **Status column** is the source of truth for "is it live?". ArgoCD,
   cert-manager (Phase 1), Vault (Phase 2), external-secrets (Phase 3),
   cloudnative-pg (Phase 5), plugin-barman-cloud (#121),
-  redis-operator (Phase 7), Kong (Phase 8),
+  redis-operator (Phase 7), Envoy Gateway/Edge (replaced legacy gateway),
   postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
-  Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
+  Zitadel (ADR-004 E1/E2), NATS/NACK (NATS migration C1–C4),
   kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16) and Velero
   (Phase 18) are deployed; the KPS radar M2 (#29) remains planned.
   The CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
@@ -279,7 +278,7 @@ Key relationships:
 - **Vault (wave 0) before Kong/Zitadel/datastores**, and `seed-vault.sh`
   (wave 10) runs after the Vault pod is `Running` — it is CI/manual, not an
   ArgoCD hook.
-- **Kong (wave 20) before everything behind the gateway.**
+- **Envoy Gateway (wave 20) and Edge (wave 21) before consumers behind the gateway.**
 - **Loki (wave 60) before Alloy (wave 70)**: the pod-log shipper writes to
   `loki.loki.svc.cluster.local`, so the receiver must exist first. Both are
   best-effort across Applications and the Alloy remotes retry until Loki is
@@ -328,10 +327,10 @@ Full inventory and runbooks: [secrets.md](secrets.md).
 | `vault` | Secrets SSOT |
 | `external-secrets` | Secret projection from Vault |
 | `cloudnative-pg` | PostgreSQL operator |
-| `kong` | API gateway |
+| `envoy-gateway` / `edge` | Edge gateway (Envoy Gateway) |
 | `data` | Datastores: postgres-app, zitadel-db, NATS JetStream, Redis — plus the redis-operator (Phase 7) |
 | `nats` | NACK JetStream controller |
-| `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Kong TLS) |
+| `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Envoy Gateway) |
 | `observability` | Metrics + Grafana + Alertmanager (Phase 14 M1) and Alloy pod-log collection (Phase 15 M2) |
 | `loki` | Log aggregation (Phase 15 M1; named after the chart, unlike the observability ns) |
 | `tempo` | Distributed tracing |
@@ -362,7 +361,7 @@ lands — through the NATS migration, C1):
 | cloudnative-pg | 1 | 1 | 2 | 2 |
 | redis-operator | 1 | 1 | 2 | 2 |
 | redis | 1 | 1 | 3 | 3 |
-| kong (gateway + controller, one Deployment) | 1 | 1 | 2 | 2 |
+| Envoy Gateway + Edge | 1 | 1 | 2 | 2 |
 | zitadel (API + login) | 1 | 1 | 3 | 3 |
 | postgres-app | 1 | 1 | 3 | 3 |
 | zitadel-db | 1 | 1 | 3 | 3 |

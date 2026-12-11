@@ -294,7 +294,7 @@ jobs:
           bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
         env:
           # make bootstrap seeds the platform/messaging ApplicationSets and the
-          # dedicated Kong Application from these values (the Makefile owns the
+          # dedicated Envoy Gateway/Edge Applications from these values (the Makefile owns the
           # catalog wiring; the root Application owns only the services
           # registry).
           GIT_REPO_URL: https://github.com/${{ github.repository }}

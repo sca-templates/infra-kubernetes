@@ -17,7 +17,7 @@ M1 landed at wave `60` with chart `prometheus-community/kube-prometheus-stack`
   - [x] `infrastructure/kube-prometheus-stack/` values-base + overlays 4 envs
         - [x] envs/local, dev, qa, prod
         - Commits: `aa5daf7`
-  - [x] alertmanager + Grafana ingress via Kong with TLS
+  - [x] alertmanager + Grafana ingress via Gateway API (Envoy Gateway) with TLS
         Commits: `94d9614`
   - [x] smoke: Prometheus target up; Grafana dashboard loads
         Commits: `153991a`, `91c35fa`, `ed17fe7`, `2a1dc21`, `dd7fcbc`

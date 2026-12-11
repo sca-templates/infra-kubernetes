@@ -10,8 +10,8 @@ spec:
       envoyService:
         # TODO: verify this maps to NodePort on the data plane Service in EG v1.10.0.
         type: NodePort
-        # TODO: set fixed NodePorts if supported (30080/30443 parity with Kong). If not supported,
-        # document the assigned ports and adjust Makefile/port-forward/smokes accordingly.
+        # TODO: set fixed NodePorts if supported (30080/30443) if required by the local substrate.
+        # Document the assigned ports and adjust Makefile/port-forward/smokes accordingly.
       envoyDeployment:
         replicas: 1
         # TODO: set pod resources, graceful shutdown, and pinned proxy image if supported by this schema.

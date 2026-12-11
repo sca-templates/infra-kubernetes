@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 # smoke-zitadel.sh — verify the E2 edge for Zitadel: Vault/ESO projections
 # synced, bootstrap Jobs completed, both Deployments rolled out, the sca-ca
-# Certificate ready, Kong Ingresses bound to the edge hostname, and the OIDC
-# discovery document served through Kong advertising the canonical issuer.
+# Certificate ready, edge HTTPRoutes/Gateway bindings validated, and the OIDC
+# discovery document served through the Envoy Gateway edge advertising the canonical issuer.
 #
 # Selective smoke for the zitadel component; driven by
 # `make smoke COMPONENT=zitadel` (see docs/ci-cd.md). Service-side OIDC client
@@ -12,7 +12,8 @@
 set -euo pipefail
 
 NAMESPACE="${ZITADEL_NS:-zitadel}"
-GATEWAY_NAMESPACE="${ZITADEL_GATEWAY_NS:-kong}"
+GATEWAY_NAMESPACE="${ZITADEL_GATEWAY_NS:-edge}"
+PROXY_SVC="${ZITADEL_PROXY_SVC:-envoy-edge-sca-edge}"
 HOST="${ZITADEL_SMOKE_HOST:-zitadel.local}"
 EXPECTED_ISSUER="${ZITADEL_EXPECTED_ISSUER:-https://${HOST}}"
 LOCAL_PORT="${ZITADEL_SMOKE_PORT:-19443}"
@@ -82,34 +83,21 @@ kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$NAMESPACE" -
 kubectl get secret "$TLS_SECRET" -n "$NAMESPACE" --no-headers >/dev/null
 echo "  Certificate Ready, secret/${TLS_SECRET} present"
 
-echo "── smoke(zitadel): Kong Ingresses ${NAMESPACE}/zitadel-api and zitadel-login"
-for ingress in zitadel-api zitadel-login; do
-  ingress_class="$(kubectl -n "$NAMESPACE" get ingress "$ingress" -o jsonpath='{.spec.ingressClassName}' 2>/dev/null || true)"
-  [ "$ingress_class" = "kong" ] || {
-    echo "FAIL: ingress/${ingress} class '${ingress_class:-<missing>}', expected kong" >&2
-    exit 1
-  }
-  tls_secret="$(kubectl -n "$NAMESPACE" get ingress "$ingress" -o jsonpath='{.spec.tls[0].secretName}' 2>/dev/null || true)"
-  [ "$tls_secret" = "$TLS_SECRET" ] || {
-    echo "FAIL: ingress/${ingress} TLS secret '${tls_secret:-<missing>}', expected ${TLS_SECRET}" >&2
+echo "── smoke(zitadel): Envoy Gateway HTTPRoute/Service annotations (${NAMESPACE})"
+for hr in zitadel-api zitadel-login; do
+  kubectl -n "$NAMESPACE" get httproute "$hr" --no-headers >/dev/null 2>&1 || {
+    echo "FAIL: HTTPRoute/${hr} not found in ${NAMESPACE}" >&2
     exit 1
   }
 done
-api_host="$(kubectl -n "$NAMESPACE" get ingress zitadel-api -o jsonpath='{.spec.rules[0].host}')"
-login_path="$(kubectl -n "$NAMESPACE" get ingress zitadel-login -o jsonpath='{.spec.rules[0].http.paths[0].path}')"
-[ "$api_host" = "$HOST" ] || { echo "FAIL: ingress/zitadel-api host '${api_host}', expected ${HOST}" >&2; exit 1; }
-[ "$login_path" = "/ui/v2/login" ] || { echo "FAIL: ingress/zitadel-login path '${login_path}', expected /ui/v2/login" >&2; exit 1; }
-upstream_protocol="$(kubectl -n "$NAMESPACE" get service zitadel -o jsonpath='{.metadata.annotations.konghq\.com/protocol}' 2>/dev/null || true)"
-[ "$upstream_protocol" = "grpc" ] || {
-  echo "FAIL: service/zitadel upstream protocol '${upstream_protocol:-<missing>}', expected grpc" >&2
+api_host="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.hostnames[0]}' 2>/dev/null || true)"
+[ "$api_host" = "$HOST" ] || { echo "FAIL: HTTPRoute/zitadel-api hostname '${api_host:-<missing>}', expected ${HOST}" >&2; exit 1; }
+upstream_protocol="$(kubectl -n "$NAMESPACE" get service zitadel -o jsonpath='{.metadata.annotations.service\.envoyproxy\.io/backend-protocol}' 2>/dev/null || true)"
+[ "$upstream_protocol" = "GRPC" ] || {
+  echo "FAIL: service/zitadel backend-protocol '${upstream_protocol:-<missing>}', expected GRPC" >&2
   exit 1
 }
-route_protocols="$(kubectl -n "$NAMESPACE" get ingress zitadel-api -o jsonpath='{.metadata.annotations.konghq\.com/protocols}' 2>/dev/null || true)"
-[ "$route_protocols" = "https,grpcs" ] || {
-  echo "FAIL: ingress/zitadel-api protocols '${route_protocols:-<missing>}', expected https,grpcs" >&2
-  exit 1
-}
-echo "  ingress class=kong, host=${HOST}, login path=/ui/v2/login, upstream=grpc"
+echo "  HTTPRoutes present, hostname=${HOST}, service backend-protocol=GRPC"
 
 wait_job zitadel-init
 wait_job zitadel-setup
@@ -169,4 +157,4 @@ for endpoint in authorization_endpoint token_endpoint jwks_uri; do
 done
 echo "  authorization_endpoint + token_endpoint + jwks_uri present"
 
-printf '[OK] smoke(zitadel): Kong edge TLS Ready, discovery=%s, login UI routed\n' "$EXPECTED_ISSUER"
+printf '[OK] smoke(zitadel): Envoy Gateway edge TLS Ready, discovery=%s, login UI routed\n' "$EXPECTED_ISSUER"

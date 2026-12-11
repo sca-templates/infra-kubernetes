@@ -90,7 +90,7 @@ kubectl -n data get cluster postgres-app \
 
 ## Velero: backup and restore
 
-Velero's schedule covers `data`, `vault`, `zitadel`, `kong`, and
+Velero's schedule covers `data`, `vault`, `zitadel`, `edge`, and
 `cert-manager`. In `local` it backs up Kubernetes objects only
 (`snapshotVolumes: false`); on a CSI-capable cluster the environment overlay
 enables volume snapshots.
