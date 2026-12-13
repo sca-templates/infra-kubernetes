@@ -14,8 +14,8 @@ spec:
       allowedRoutes:
         namespaces:
           from: Same
-    # TODO: define https-platform listeners per host (zitadel, grafana, alertmanager, demo) with certificateRefs
-    # to Secrets in namespace edge, and allowedRoutes from namespaces with label edge-access=platform (or as decided).
-    # TODO: define https-apps listener with hostname wildcard *.apps.<env-domain>, certificate wildcard in edge,
-    # allowedRoutes from namespaces with label edge-access=apps.
+  # TODO: define https-platform listeners per host (zitadel, grafana, alertmanager, demo) with certificateRefs
+  # to Secrets in namespace edge, and allowedRoutes from namespaces with label edge-access=platform (or as decided).
+  # TODO: define https-apps listener with hostname wildcard *.apps.<env-domain>, certificate wildcard in edge,
+  # AllowedRoutes from namespaces with label edge-access=apps (apps tier).
   # TODO: refine listener structure to match the final decision in the plan (one listener per platform host vs shared).

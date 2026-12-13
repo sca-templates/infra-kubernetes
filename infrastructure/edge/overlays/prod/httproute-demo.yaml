@@ -8,7 +8,7 @@ metadata:
 spec:
   parentRefs:
     - name: sca-edge
-      # TODO: set sectionName to the HTTPS listener that serves the demo host (e.g. https-platform).
+    # TODO: set sectionName to the HTTPS listener that serves the demo host (e.g. https-platform).
   hostnames:
     # TODO: replace with env-specific demo host (plan example: envoy.local).
     - envoy.local
