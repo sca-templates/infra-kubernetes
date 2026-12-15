@@ -294,10 +294,9 @@ jobs:
         run: |
           export PATH="${HOME}/.local/bin:${PATH}"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            # PRs: skip the cloud-integration smoke to shorten the job (the
-            # substrate/EKS converge + touched smokes still run); manual runs
-            # keep full coverage via workflow_dispatch.
-            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}" --no-cloud
+            # PRs: skip cloud + EKS smoke to shorten the job (converge full +
+            # touched smokes still run). Manual workflow_dispatch keeps full coverage.
+            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}" --no-cloud --no-eks-smoke
           else
             bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
           fi
