@@ -50,7 +50,8 @@ jobs:
           # `bootstrap` carries the smoke framework, script-inline manifests and
           # bootstrap/versions.sh (the image-pin SSOT), so it is held to the
           # same rules as the rendered charts.
-          if grep -rnE 'image:[[:space:]]*[^[:space:]#]+:[[:space:]]*latest' infrastructure charts argocd bootstrap; then
+          if grep -rnE 'image:[[:space:]]*[^[:space:]#]+:[[:space:]]*latest' infrastructure charts argocd bootstrap \
+            | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#'; then
             echo "ERROR: 'image: <name>:latest' violates the pinned-tags policy" >&2
             fail=1
           fi

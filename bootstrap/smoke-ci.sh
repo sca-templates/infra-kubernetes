@@ -115,6 +115,8 @@ for d in infrastructure/*/; do
   [ -d "$d" ] || continue
   c="${d%/}"; c="${c##*/}"
   case "$c" in
+    # Packaged charts live under infrastructure/charts/ but are not catalog components.
+    charts) continue ;;
     nats | nack) [ -f "argocd/messaging/${APP_SUFFIX}/${c}.yaml" ] || continue ;;
   esac
   CATALOG+=("$c")
