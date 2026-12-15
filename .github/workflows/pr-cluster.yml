@@ -293,7 +293,14 @@ jobs:
         if: steps.resolve.outputs.components != ''
         run: |
           export PATH="${HOME}/.local/bin:${PATH}"
-          bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PRs: skip the cloud-integration smoke to shorten the job (the
+            # substrate/EKS converge + touched smokes still run); manual runs
+            # keep full coverage via workflow_dispatch.
+            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}" --no-cloud
+          else
+            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
+          fi
         env:
           # make bootstrap seeds the platform/messaging ApplicationSets and the
           # dedicated Envoy Gateway/Edge Applications from these values (the Makefile owns the
