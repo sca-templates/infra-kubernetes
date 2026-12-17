@@ -16,13 +16,17 @@ LOCAL_PORT="${EDGE_SMOKE_PORT:-18080}"
 HOST="${EDGE_SMOKE_HOST:-envoy.local}"
 ROUTE_PATH="${EDGE_SMOKE_PATH:-/demo}"
 EXPECT_BODY="${EDGE_SMOKE_BODY:-envoy ok}"
+PROXY_NAMESPACE="${EDGE_PROXY_NS:-envoy-gateway-system}"
+PROXY_SVC="${EDGE_PROXY_SVC:-envoy-edge-sca-edge}"
 
 pf_pid=""
+ca_file=""
 cleanup() {
   if [ -n "$pf_pid" ]; then
     kill "$pf_pid" 2>/dev/null || true
     wait "$pf_pid" 2>/dev/null || true
   fi
+  [ -n "$ca_file" ] && rm -f "$ca_file" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -48,35 +52,34 @@ kubectl wait --for=condition=Programmed "gateway/sca-edge" -n "$EDGE_NS" --timeo
 
 echo "── smoke(envoy-gateway): Certificates Ready (best effort)"
 for cert in $(kubectl -n "$EDGE_NS" get certificate -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
-  kubectl wait --for=condition=Ready "certificate/${cert}" -n "$EDGE_NS" --timeout="$TIMEOUT" >/dev/null 2>&1 || echo "WARN: Certificate ${cert} not Ready" >&2
+  kubectl wait --for=condition=Ready "certificate/${cert}" -n "$EDGE_NS" --timeout="$TIMEOUT" >/dev/null 2>&1 || { echo "FAIL: Certificate ${cert} not Ready" >&2; exit 1; }
 done
 
-echo "── smoke(envoy-gateway): demo route over HTTP (redirect) or direct if configured"
-# Try to reach via port-forward to the data plane service in edge if present, else try envoy-gateway-system.
-SVC_NS="$EG_NS"
-SVC_NAME="$(kubectl -n "$EG_NS" get svc -o jsonpath='{.items[?(@.metadata.name contains "envoy")].metadata.name}' 2>/dev/null | awk '{print $1}')"
-if [ -z "${SVC_NAME}" ]; then
-  SVC_NS="$EDGE_NS"
-  SVC_NAME="$(kubectl -n "$EDGE_NS" get svc -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | grep -E 'envoy|proxy' | head -n1 || true)"
-fi
-if [ -z "${SVC_NAME}" ]; then
-  echo "WARN: could not find Envoy proxy Service for port-forward; skipping HTTP demo check" >&2
-else
-  echo "  port-forward ${SVC_NS}/${SVC_NAME} ${LOCAL_PORT}:80"
-  kubectl -n "$SVC_NS" port-forward "service/${SVC_NAME}" "${LOCAL_PORT}:80" >/dev/null 2>&1 &
-  pf_pid=$!
-  for _ in $(seq 1 30); do
-    if curl -ks -o /dev/null "http://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-    kill -0 "$pf_pid" 2>/dev/null || break
-    sleep 1
-  done
-  code="$(curl -ks -o /dev/null -w '%{http_code}' --resolve "${HOST}:80:127.0.0.1" "http://127.0.0.1:${LOCAL_PORT}${ROUTE_PATH}" 2>/dev/null || true)"
-  body="$(curl -ks --resolve "${HOST}:80:127.0.0.1" "http://127.0.0.1:${LOCAL_PORT}${ROUTE_PATH}" 2>/dev/null || true)"
-  if [ "$code" = "200" ] && echo "$body" | grep -qF "$EXPECT_BODY"; then
-    echo "  HTTP 200 body contains '${EXPECT_BODY}'"
-  else
-    echo "WARN: demo check got code=${code:-none} body='${body:-none}' (expected 200 + '${EXPECT_BODY}'); adjust host/listener for env" >&2
-  fi
-fi
+echo "── smoke(envoy-gateway): demo route over TLS through ${PROXY_NAMESPACE}/${PROXY_SVC}"
+kubectl -n "$PROXY_NAMESPACE" get svc "$PROXY_SVC" --no-headers >/dev/null
 
-echo "[OK] smoke(envoy-gateway): basic checks completed (see warnings above if any)"
+ca_file="$(mktemp)"
+kubectl -n "$EDGE_NS" get secret envoy-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+  | base64 --decode > "$ca_file" 2>/dev/null || true
+[ -s "$ca_file" ] || { echo "FAIL: secret/${EDGE_NS}/envoy-edge-tls has no ca.crt" >&2; exit 1; }
+
+echo "  port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
+kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
+pf_pid=$!
+for _ in $(seq 1 30); do
+  if curl -ksS -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
+  kill -0 "$pf_pid" 2>/dev/null || { echo "FAIL: port-forward to ${PROXY_SVC} died" >&2; exit 1; }
+  sleep 1
+done
+
+body=""
+for attempt in $(seq 1 60); do
+  if body="$(curl -fsS --cacert "$ca_file" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1" \
+      "https://${HOST}:${LOCAL_PORT}${ROUTE_PATH}" 2>/dev/null)"; then break; fi
+  [ "$attempt" -eq 60 ] && { echo "FAIL: demo route did not serve ${HOST}${ROUTE_PATH} over TLS" >&2; exit 1; }
+  sleep 2
+done
+echo "$body" | grep -qF "$EXPECT_BODY" || { echo "FAIL: demo body does not contain '${EXPECT_BODY}'" >&2; exit 1; }
+echo "  HTTPS 200 body contains '${EXPECT_BODY}'"
+
+echo "[OK] smoke(envoy-gateway): GatewayClass, TLS certificates and demo route over TLS verified"

@@ -472,7 +472,7 @@ if [ "${RUN_EKS_SMOKE}" = "1" ]; then
   echo "── run EKS smoke: make smoke COMPONENT=eks"
   make smoke COMPONENT=eks
 else
-  echo "── run EKS smoke skipped (PR/default): set SMOKE_EKS=1 or pass --no-eks-smoke=0 override not used"
+  echo "── run EKS smoke skipped (PR/default): include component=eks or set SMOKE_EKS=1"
 fi
 
 # Cloud-integration smoke: proves the cluster reaches the emulated cloud

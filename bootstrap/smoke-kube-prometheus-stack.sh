@@ -3,7 +3,8 @@ set -euo pipefail
 
 NAMESPACE="${KPS_NS:-observability}"
 APP="${KPS_APP:-kube-prometheus-stack-local}"
-GATEWAY_NAMESPACE="${KPS_GATEWAY_NS:-edge}"
+PROXY_NAMESPACE="${KPS_PROXY_NS:-envoy-gateway-system}"
+PROXY_SVC="${KPS_PROXY_SVC:-envoy-edge-sca-edge}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
 POLL="${SMOKE_POLL:-5}"
 PROM_PORT="${KPS_SMOKE_PROM_PORT:-19090}"
@@ -141,8 +142,8 @@ for job in node-exporter kube-state-metrics; do
   echo "  job=${job} up"
 done
 
-echo "── smoke(kube-prometheus-stack): port-forward ${GATEWAY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
+echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
+kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
 edge_pid=$!
 for _ in $(seq 1 60); do
   if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi

@@ -12,7 +12,7 @@
 set -euo pipefail
 
 NAMESPACE="${ZITADEL_NS:-zitadel}"
-GATEWAY_NAMESPACE="${ZITADEL_GATEWAY_NS:-edge}"
+PROXY_NAMESPACE="${ZITADEL_PROXY_NS:-envoy-gateway-system}"
 PROXY_SVC="${ZITADEL_PROXY_SVC:-envoy-edge-sca-edge}"
 HOST="${ZITADEL_SMOKE_HOST:-zitadel.local}"
 EXPECTED_ISSUER="${ZITADEL_EXPECTED_ISSUER:-https://${HOST}}"
@@ -107,8 +107,8 @@ kubectl -n "$NAMESPACE" rollout status deployment/zitadel --timeout="$TIMEOUT" >
 kubectl -n "$NAMESPACE" rollout status deployment/zitadel-login --timeout="$TIMEOUT" >/dev/null
 echo "  zitadel + zitadel-login Ready"
 
-echo "── smoke(zitadel): port-forward ${GATEWAY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
+echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
+kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
 pf_pid=$!
 for _ in $(seq 1 60); do
   if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
@@ -137,7 +137,7 @@ for attempt in $(seq 1 60); do
   if [ "$attempt" -eq 60 ]; then
     echo "FAIL: edge did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
     curl "${curl_common[@]}" -o /dev/null "${base_url}/.well-known/openid-configuration" >&2 || true
-    kubectl -n "$GATEWAY_NAMESPACE" get pods -o wide >&2 2>/dev/null || true
+    kubectl -n "$PROXY_NAMESPACE" get pods -o wide >&2 2>/dev/null || true
     exit 1
   fi
   sleep 2
