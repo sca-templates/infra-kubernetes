@@ -7,7 +7,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   parentRefs:
-    - name: sca-edge
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sca-edge
       namespace: edge
       sectionName: https-platform
   hostnames:
@@ -18,5 +20,8 @@ spec:
             type: PathPrefix
             value: /ui/v2/login
       backendRefs:
-        - name: zitadel-login
+        - group: ""
+          kind: Service
+          name: zitadel-login
           port: 3000
+          weight: 1

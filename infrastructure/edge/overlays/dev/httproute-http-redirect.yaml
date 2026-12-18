@@ -7,7 +7,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   parentRefs:
-    - name: sca-edge
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sca-edge
       sectionName: http
   rules:
     - filters:
@@ -15,3 +17,7 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+      matches:
+        - path:
+            type: PathPrefix
+            value: /

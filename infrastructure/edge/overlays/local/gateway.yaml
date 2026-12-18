@@ -21,13 +21,21 @@ spec:
       tls:
         mode: Terminate
         certificateRefs:
-          - name: zitadel-edge-tls
+          - group: ""
+            kind: Secret
+            name: zitadel-edge-tls
             namespace: edge
-          - name: grafana-edge-tls
+          - group: ""
+            kind: Secret
+            name: grafana-edge-tls
             namespace: edge
-          - name: alertmanager-edge-tls
+          - group: ""
+            kind: Secret
+            name: alertmanager-edge-tls
             namespace: edge
-          - name: envoy-edge-tls
+          - group: ""
+            kind: Secret
+            name: envoy-edge-tls
             namespace: edge
       allowedRoutes:
         namespaces:
@@ -42,7 +50,9 @@ spec:
       tls:
         mode: Terminate
         certificateRefs:
-          - name: apps-wildcard-edge-tls
+          - group: ""
+            kind: Secret
+            name: apps-wildcard-edge-tls
             namespace: edge
       allowedRoutes:
         namespaces:

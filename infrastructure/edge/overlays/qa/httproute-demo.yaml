@@ -7,7 +7,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 spec:
   parentRefs:
-    - name: sca-edge
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sca-edge
       sectionName: https-platform
   hostnames:
     - envoy.local
