@@ -1,0 +1,1111 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "60"
+  creationTimestamp: "2026-12-18T13:07:43Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  generation: 48
+  name: kube-prometheus-stack-local
+  namespace: argocd
+  ownerReferences:
+  - apiVersion: argoproj.io/v1alpha1
+    blockOwnerDeletion: true
+    controller: true
+    kind: ApplicationSet
+    name: platform-local
+    uid: 2ff87bc2-8848-443b-a09c-89523352352d
+  resourceVersion: "9399"
+  uid: f2dea616-6009-4b93-bd79-aca1a09ff5c6
+spec:
+  destination:
+    namespace: observability
+    server: https://kubernetes.default.svc
+  ignoreDifferences:
+  - group: apiextensions.k8s.io
+    jqPathExpressions:
+    - .spec.versions[].schema
+    - .status
+    - .spec.conversion
+    - .spec.names.listKind
+    - .spec.preserveUnknownFields
+    kind: CustomResourceDefinition
+  - group: apps
+    jqPathExpressions:
+    - .spec.volumeClaimTemplates[].apiVersion
+    - .spec.volumeClaimTemplates[].kind
+    kind: StatefulSet
+  project: default
+  sources:
+  - chart: kube-prometheus-stack
+    helm:
+      releaseName: kube-prometheus-stack
+      valueFiles:
+      - $values/infrastructure/kube-prometheus-stack/values-base.yaml
+      - $values/envs/local/kube-prometheus-stack.yaml
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 94.2.0
+  - ref: values
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      include: '*.yaml'
+      recurse: true
+    path: infrastructure/kube-prometheus-stack/manifests
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+    - ServerSideApply=true
+status:
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-18T13:18:51Z"
+    status: Healthy
+  history:
+  - deployStartedAt: "2026-12-18T13:08:24Z"
+    deployedAt: "2026-12-18T13:19:19Z"
+    id: 0
+    initiatedBy:
+      automated: true
+    revisions:
+    - 94.2.0
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    source:
+      repoURL: ""
+    sources:
+    - chart: kube-prometheus-stack
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+        - $values/infrastructure/kube-prometheus-stack/values-base.yaml
+        - $values/envs/local/kube-prometheus-stack.yaml
+      repoURL: https://prometheus-community.github.io/helm-charts
+      targetRevision: 94.2.0
+    - ref: values
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        include: '*.yaml'
+        recurse: true
+      path: infrastructure/kube-prometheus-stack/manifests
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+  operationState:
+    finishedAt: "2026-12-18T13:19:19Z"
+    message: successfully synced (all tasks run)
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        prune: true
+        revisions:
+        - 94.2.0
+        - 0a54889149db473dd190eb1eeec80a1c9886405b
+        - 0a54889149db473dd190eb1eeec80a1c9886405b
+        sources:
+        - chart: kube-prometheus-stack
+          helm:
+            releaseName: kube-prometheus-stack
+            valueFiles:
+            - $values/infrastructure/kube-prometheus-stack/values-base.yaml
+            - $values/envs/local/kube-prometheus-stack.yaml
+          repoURL: https://prometheus-community.github.io/helm-charts
+          targetRevision: 94.2.0
+        - ref: values
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            include: '*.yaml'
+            recurse: true
+          path: infrastructure/kube-prometheus-stack/manifests
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ApplyOutOfSyncOnly=true
+        - ServerSideApply=true
+    phase: Succeeded
+    retryCount: 4
+    startedAt: "2026-12-18T13:08:24Z"
+    syncResult:
+      resources:
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-config-reloaders
+          serverside-applied
+        name: kube-prometheus-stack-config-reloaders
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-memory-swap
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-memory-swap
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-memory-cache
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-memory-cache
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-system-kubelet
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-system-kubelet
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubelet.rules
+          serverside-applied
+        name: kube-prometheus-stack-kubelet.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-storage
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-storage
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-memory-rss
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-memory-rss
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kube-prometheus-node-recording.rules
+          serverside-applied
+        name: kube-prometheus-stack-kube-prometheus-node-recording.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-system-apiserver
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-system-apiserver
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-general.rules
+          serverside-applied
+        name: kube-prometheus-stack-general.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-resources
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-resources
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-system
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-system
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-node-network
+          serverside-applied
+        name: kube-prometheus-stack-node-network
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-resource
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-resource
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.pod-owner
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.pod-owner
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-memory-working-set-by
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-memory-working-set-by
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-k8s.rules.container-cpu-usage-seconds-tot
+          serverside-applied
+        name: kube-prometheus-stack-k8s.rules.container-cpu-usage-seconds-tot
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kube-state-metrics
+          serverside-applied
+        name: kube-prometheus-stack-kube-state-metrics
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kube-prometheus-general.rules
+          serverside-applied
+        name: kube-prometheus-stack-kube-prometheus-general.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-kubernetes-apps
+          serverside-applied
+        name: kube-prometheus-stack-kubernetes-apps
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-node-exporter
+          serverside-applied
+        name: kube-prometheus-stack-node-exporter
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-node.rules
+          serverside-applied
+        name: kube-prometheus-stack-node.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-prometheus
+          serverside-applied
+        name: kube-prometheus-stack-prometheus
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-node-exporter.rules
+          serverside-applied
+        name: kube-prometheus-stack-node-exporter.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-prometheus-operator
+          serverside-applied
+        name: kube-prometheus-stack-prometheus-operator
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: monitoring.coreos.com
+        hookPhase: Succeeded
+        kind: PrometheusRule
+        message: prometheusrule.monitoring.coreos.com/kube-prometheus-stack-alertmanager.rules
+          serverside-applied
+        name: kube-prometheus-stack-alertmanager.rules
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: gateway.networking.k8s.io
+        hookPhase: Running
+        kind: HTTPRoute
+        message: httproute.gateway.networking.k8s.io/alertmanager serverside-applied
+        name: alertmanager
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: gateway.networking.k8s.io
+        hookPhase: Running
+        kind: HTTPRoute
+        message: httproute.gateway.networking.k8s.io/grafana serverside-applied
+        name: grafana
+        namespace: observability
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      revision: ""
+      revisions:
+      - 94.2.0
+      - 0a54889149db473dd190eb1eeec80a1c9886405b
+      - 0a54889149db473dd190eb1eeec80a1c9886405b
+      source:
+        repoURL: ""
+      sources:
+      - chart: kube-prometheus-stack
+        helm:
+          releaseName: kube-prometheus-stack
+          valueFiles:
+          - $values/infrastructure/kube-prometheus-stack/values-base.yaml
+          - $values/envs/local/kube-prometheus-stack.yaml
+        repoURL: https://prometheus-community.github.io/helm-charts
+        targetRevision: 94.2.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/kube-prometheus-stack/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-18T13:30:22Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: ConfigMap
+    name: kube-prometheus-stack-alertmanager-overview
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-cluster-total
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-grafana
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-grafana-config-dashboards
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-grafana-datasource
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-grafana-overview
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-cluster
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-multicluster
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-namespace
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-node
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-nodes-overview
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-pod
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-workload
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-k8s-resources-workloads-namespace
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-kubelet
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-namespace-by-pod
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-namespace-by-workload
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-node-cluster-rsrc-use
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-node-rsrc-use
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-nodes
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-nodes-aix
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-nodes-darwin
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-persistentvolumesusage
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-pod-total
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ConfigMap
+    name: kube-prometheus-stack-workload-total
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Secret
+    name: kube-prometheus-stack-prometheus-token
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-alertmanager
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-grafana
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-kube-state-metrics
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-operator
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: Service
+    name: kube-prometheus-stack-prometheus-node-exporter
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-alertmanager
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-grafana
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-kube-state-metrics
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-operator
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: kube-prometheus-stack-prometheus-node-exporter
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: admissionregistration.k8s.io
+    kind: MutatingWebhookConfiguration
+    name: kube-prometheus-stack-admission
+    status: Synced
+    version: v1
+  - group: admissionregistration.k8s.io
+    kind: ValidatingWebhookConfiguration
+    name: kube-prometheus-stack-admission
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: alertmanagerconfigs.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: alertmanagers.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: podmonitors.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: probes.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: prometheusagents.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: prometheuses.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: prometheusrules.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: scrapeconfigs.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: servicemonitors.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: thanosrulers.monitoring.coreos.com
+    status: Synced
+    version: v1
+  - group: apps
+    kind: DaemonSet
+    name: kube-prometheus-stack-prometheus-node-exporter
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: kube-prometheus-stack-grafana
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: kube-prometheus-stack-kube-state-metrics
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: kube-prometheus-stack-operator
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: alertmanager-tls
+    namespace: observability
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: grafana-tls
+    namespace: observability
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: kube-prometheus-stack-admission
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: kube-prometheus-stack-root-cert
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: cert-manager.io
+    kind: Issuer
+    name: kube-prometheus-stack-root-issuer
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: cert-manager.io
+    kind: Issuer
+    name: kube-prometheus-stack-self-signed-issuer
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: alertmanager-sca
+    namespace: observability
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: grafana-admin
+    namespace: observability
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: alertmanager
+    namespace: observability
+    status: Synced
+    syncWave: 5
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: grafana
+    namespace: observability
+    status: Synced
+    syncWave: 5
+    version: v1
+  - group: monitoring.coreos.com
+    kind: Alertmanager
+    name: kube-prometheus-stack-alertmanager
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: Prometheus
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-alertmanager.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-config-reloaders
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-general.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-cpu-usage-seconds-tot
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-memory-cache
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-memory-rss
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-memory-swap
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-memory-working-set-by
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.container-resource
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-k8s.rules.pod-owner
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kube-prometheus-general.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kube-prometheus-node-recording.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kube-state-metrics
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubelet.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-apps
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-resources
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-storage
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-system
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-system-apiserver
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-kubernetes-system-kubelet
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-node-exporter
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-node-exporter.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-node-network
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-node.rules
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: PrometheusRule
+    name: kube-prometheus-stack-prometheus-operator
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-alertmanager
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-grafana
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-kube-state-metrics
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-kubelet
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-operator
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-prometheus
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: monitoring.coreos.com
+    kind: ServiceMonitor
+    name: kube-prometheus-stack-prometheus-node-exporter
+    namespace: observability
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: kube-prometheus-stack-grafana-clusterrole
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: kube-prometheus-stack-kube-state-metrics
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: kube-prometheus-stack-operator
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: kube-prometheus-stack-prometheus
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: kube-prometheus-stack-grafana-clusterrolebinding
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: kube-prometheus-stack-kube-state-metrics
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: kube-prometheus-stack-operator
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: kube-prometheus-stack-prometheus
+    status: Synced
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Helm
+  - ""
+  - Directory
+  summary:
+    images:
+    - docker.io/grafana/grafana:13.3.2-distroless
+    - quay.io/kiwigrid/k8s-sidecar:2.14.3
+    - quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2
+    - quay.io/prometheus-operator/prometheus-operator:v0.95.2
+    - quay.io/prometheus/alertmanager:v0.35.1
+    - quay.io/prometheus/node-exporter:v1.13.1-distroless
+    - quay.io/prometheus/prometheus:v3.16.0-distroless
+    - registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0
+  sync:
+    comparedTo:
+      destination:
+        namespace: observability
+        server: https://kubernetes.default.svc
+      ignoreDifferences:
+      - group: apiextensions.k8s.io
+        jqPathExpressions:
+        - .spec.versions[].schema
+        - .status
+        - .spec.conversion
+        - .spec.names.listKind
+        - .spec.preserveUnknownFields
+        kind: CustomResourceDefinition
+      - group: apps
+        jqPathExpressions:
+        - .spec.volumeClaimTemplates[].apiVersion
+        - .spec.volumeClaimTemplates[].kind
+        kind: StatefulSet
+      source:
+        repoURL: ""
+      sources:
+      - chart: kube-prometheus-stack
+        helm:
+          releaseName: kube-prometheus-stack
+          valueFiles:
+          - $values/infrastructure/kube-prometheus-stack/values-base.yaml
+          - $values/envs/local/kube-prometheus-stack.yaml
+        repoURL: https://prometheus-community.github.io/helm-charts
+        targetRevision: 94.2.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/kube-prometheus-stack/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - 94.2.0
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    status: Synced
