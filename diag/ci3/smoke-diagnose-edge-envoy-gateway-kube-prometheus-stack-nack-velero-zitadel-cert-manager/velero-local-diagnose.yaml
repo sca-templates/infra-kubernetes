@@ -1,0 +1,410 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "80"
+  creationTimestamp: "2026-12-18T13:47:46Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  generation: 47
+  name: velero-local
+  namespace: argocd
+  ownerReferences:
+  - apiVersion: argoproj.io/v1alpha1
+    blockOwnerDeletion: true
+    controller: true
+    kind: ApplicationSet
+    name: platform-local
+    uid: 573478ea-6d05-4a60-9884-0e37dde3e640
+  resourceVersion: "9130"
+  uid: 56cb30d8-9474-436c-ac4e-1bdbaf7df495
+spec:
+  destination:
+    namespace: velero
+    server: https://kubernetes.default.svc
+  ignoreDifferences:
+  - group: apiextensions.k8s.io
+    jqPathExpressions:
+    - .spec.versions[].schema
+    - .status
+    - .spec.conversion
+    - .spec.names.listKind
+    - .spec.preserveUnknownFields
+    kind: CustomResourceDefinition
+  - group: apps
+    jqPathExpressions:
+    - .spec.volumeClaimTemplates[].apiVersion
+    - .spec.volumeClaimTemplates[].kind
+    kind: StatefulSet
+  project: default
+  sources:
+  - chart: velero
+    helm:
+      releaseName: velero
+      valueFiles:
+      - $values/infrastructure/velero/values-base.yaml
+      - $values/envs/local/velero.yaml
+    repoURL: https://vmware-tanzu.github.io/helm-charts
+    targetRevision: 10.1.2
+  - ref: values
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      include: '*.yaml'
+      recurse: true
+    path: infrastructure/velero/manifests
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+    - ServerSideApply=true
+status:
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-18T13:56:11Z"
+    status: Healthy
+  history:
+  - deployStartedAt: "2026-12-18T13:47:56Z"
+    deployedAt: "2026-12-18T13:49:22Z"
+    id: 0
+    initiatedBy:
+      automated: true
+    revisions:
+    - 10.1.2
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    source:
+      repoURL: ""
+    sources:
+    - chart: velero
+      helm:
+        releaseName: velero
+        valueFiles:
+        - $values/infrastructure/velero/values-base.yaml
+        - $values/envs/local/velero.yaml
+      repoURL: https://vmware-tanzu.github.io/helm-charts
+      targetRevision: 10.1.2
+    - ref: values
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        include: '*.yaml'
+        recurse: true
+      path: infrastructure/velero/manifests
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+  operationState:
+    finishedAt: "2026-12-18T13:51:04Z"
+    message: successfully synced (all tasks run)
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        autoHealAttemptsCount: 5
+        prune: true
+        resources:
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: schedules.velero.io
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: serverstatusrequests.velero.io
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: volumesnapshotlocations.velero.io
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: restores.velero.io
+        - group: batch
+          kind: Job
+          name: floci-buckets
+        revisions:
+        - 10.1.2
+        - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+        - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+        sources:
+        - chart: velero
+          helm:
+            releaseName: velero
+            valueFiles:
+            - $values/infrastructure/velero/values-base.yaml
+            - $values/envs/local/velero.yaml
+          repoURL: https://vmware-tanzu.github.io/helm-charts
+          targetRevision: 10.1.2
+        - ref: values
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            include: '*.yaml'
+            recurse: true
+          path: infrastructure/velero/manifests
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ApplyOutOfSyncOnly=true
+        - ServerSideApply=true
+    phase: Succeeded
+    startedAt: "2026-12-18T13:51:03Z"
+    syncResult:
+      resources:
+      - group: apiextensions.k8s.io
+        hookPhase: Running
+        kind: CustomResourceDefinition
+        message: customresourcedefinition.apiextensions.k8s.io/volumesnapshotlocations.velero.io
+          serverside-applied
+        name: volumesnapshotlocations.velero.io
+        namespace: velero
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Running
+        kind: CustomResourceDefinition
+        message: customresourcedefinition.apiextensions.k8s.io/restores.velero.io
+          serverside-applied
+        name: restores.velero.io
+        namespace: velero
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Running
+        kind: CustomResourceDefinition
+        message: customresourcedefinition.apiextensions.k8s.io/serverstatusrequests.velero.io
+          serverside-applied
+        name: serverstatusrequests.velero.io
+        namespace: velero
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Running
+        kind: CustomResourceDefinition
+        message: customresourcedefinition.apiextensions.k8s.io/schedules.velero.io
+          serverside-applied
+        name: schedules.velero.io
+        namespace: velero
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      revision: ""
+      revisions:
+      - 10.1.2
+      - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+      - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+      source:
+        repoURL: ""
+      sources:
+      - chart: velero
+        helm:
+          releaseName: velero
+          valueFiles:
+          - $values/infrastructure/velero/values-base.yaml
+          - $values/envs/local/velero.yaml
+        repoURL: https://vmware-tanzu.github.io/helm-charts
+        targetRevision: 10.1.2
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/velero/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-18T14:08:04Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: Service
+    name: velero
+    namespace: velero
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: velero
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: backuprepositories.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: backups.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: backupstoragelocations.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: datadownloads.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: datauploads.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: deletebackuprequests.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: downloadrequests.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: podvolumebackups.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: podvolumerestores.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: restores.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: schedules.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: serverstatusrequests.velero.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: volumesnapshotlocations.velero.io
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: velero
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: velero-credentials
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: networking.k8s.io
+    kind: NetworkPolicy
+    name: floci-buckets
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: velero-server
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: Role
+    name: velero-server
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding
+    name: velero-server
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: velero.io
+    kind: BackupStorageLocation
+    name: default
+    namespace: velero
+    status: Synced
+    version: v1
+  - group: velero.io
+    kind: Schedule
+    name: velero-critical-namespaces
+    namespace: velero
+    status: Synced
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Helm
+  - ""
+  - Directory
+  summary:
+    images:
+    - velero/velero-plugin-for-aws:v1.11.1
+    - velero/velero:v1.16.1
+  sync:
+    comparedTo:
+      destination:
+        namespace: velero
+        server: https://kubernetes.default.svc
+      ignoreDifferences:
+      - group: apiextensions.k8s.io
+        jqPathExpressions:
+        - .spec.versions[].schema
+        - .status
+        - .spec.conversion
+        - .spec.names.listKind
+        - .spec.preserveUnknownFields
+        kind: CustomResourceDefinition
+      - group: apps
+        jqPathExpressions:
+        - .spec.volumeClaimTemplates[].apiVersion
+        - .spec.volumeClaimTemplates[].kind
+        kind: StatefulSet
+      source:
+        repoURL: ""
+      sources:
+      - chart: velero
+        helm:
+          releaseName: velero
+          valueFiles:
+          - $values/infrastructure/velero/values-base.yaml
+          - $values/envs/local/velero.yaml
+        repoURL: https://vmware-tanzu.github.io/helm-charts
+        targetRevision: 10.1.2
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/velero/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - 10.1.2
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    status: Synced

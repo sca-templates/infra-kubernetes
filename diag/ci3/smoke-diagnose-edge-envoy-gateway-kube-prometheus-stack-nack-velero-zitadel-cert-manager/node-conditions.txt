@@ -1,0 +1,144 @@
+Name:               i-f59d8b4c934c33bba.ec2.internal
+Roles:              control-plane
+Labels:             beta.kubernetes.io/arch=amd64
+                    beta.kubernetes.io/instance-type=k3s
+                    beta.kubernetes.io/os=linux
+                    failure-domain.beta.kubernetes.io/region=us-east-1
+                    failure-domain.beta.kubernetes.io/zone=us-east-1a
+                    kubernetes.io/arch=amd64
+                    kubernetes.io/hostname=i-f59d8b4c934c33bba.ec2.internal
+                    kubernetes.io/os=linux
+                    node-role.kubernetes.io/control-plane=true
+                    node.kubernetes.io/instance-type=k3s
+                    topology.kubernetes.io/region=us-east-1
+                    topology.kubernetes.io/zone=us-east-1a
+Annotations:        alpha.kubernetes.io/provided-node-ip: 172.17.0.3
+                    k3s.io/hostname: ad2b2a977928
+                    k3s.io/internal-ip: 172.17.0.3
+                    k3s.io/node-args:
+                      ["server","--disable","traefik","--tls-san","localhost","--flannel-backend","none","--disable-network-policy","--disable-kube-proxy","--se...
+                    k3s.io/node-config-hash: ZOGGICYUTWAM2XIQ6CVEHNGGNCQA25GS5I63WQVOF6654QO5JGJQ====
+                    k3s.io/node-env: {"K3S_KUBECONFIG_MODE":"644"}
+                    node.alpha.kubernetes.io/ttl: 0
+                    projectcalico.org/IPv4Address: 172.17.0.3/16
+                    projectcalico.org/IPv4VXLANTunnelAddr: 10.42.222.0
+                    projectcalico.org/IPv4WireguardInterfaceAddr: 10.42.222.1
+                    projectcalico.org/Interfaces:
+                      [{"name":"eth0","addresses":["172.17.0.3"]},{"name":"eth1","addresses":["172.18.0.4"]},{"name":"eth2","addresses":["172.31.0.3"]}]
+                    projectcalico.org/WireguardPublicKey: B9aKrvfW0dZxV41R/NB8gpl4AnFqHZbRGrKE/gvNOjU=
+                    volumes.kubernetes.io/controller-managed-attach-detach: true
+CreationTimestamp:  Fri, 18 Dec 2026 13:43:20 +0000
+Taints:             <none>
+Unschedulable:      false
+Lease:
+  HolderIdentity:  i-f59d8b4c934c33bba.ec2.internal
+  AcquireTime:     <unset>
+  RenewTime:       Fri, 18 Dec 2026 14:08:43 +0000
+Conditions:
+  Type                 Status  LastHeartbeatTime                 LastTransitionTime                Reason                       Message
+  ----                 ------  -----------------                 ------------------                ------                       -------
+  NetworkUnavailable   False   Fri, 18 Dec 2026 13:43:58 +0000   Fri, 18 Dec 2026 13:43:58 +0000   CalicoIsUp                   Calico is running on this node
+  MemoryPressure       False   Fri, 18 Dec 2026 14:08:00 +0000   Fri, 18 Dec 2026 13:43:20 +0000   KubeletHasSufficientMemory   kubelet has sufficient memory available
+  DiskPressure         False   Fri, 18 Dec 2026 14:08:00 +0000   Fri, 18 Dec 2026 13:43:20 +0000   KubeletHasNoDiskPressure     kubelet has no disk pressure
+  PIDPressure          False   Fri, 18 Dec 2026 14:08:00 +0000   Fri, 18 Dec 2026 13:43:20 +0000   KubeletHasSufficientPID      kubelet has sufficient PID available
+  Ready                True    Fri, 18 Dec 2026 14:08:00 +0000   Fri, 18 Dec 2026 13:43:49 +0000   KubeletReady                 kubelet is posting ready status
+Addresses:
+  InternalIP:  172.17.0.3
+  Hostname:    ad2b2a977928
+Capacity:
+  cpu:                4
+  ephemeral-storage:  151361008Ki
+  hugepages-1Gi:      0
+  hugepages-2Mi:      0
+  memory:             16366600Ki
+  pods:               110
+Allocatable:
+  cpu:                1930m
+  ephemeral-storage:  139494304742
+  hugepages-1Gi:      0
+  hugepages-2Mi:      0
+  memory:             7614472Ki
+  pods:               110
+System Info:
+  Machine ID:                 
+  System UUID:                6c369cc8-0e38-4c9d-b5b5-e0d9ea386956
+  Boot ID:                    d295d385-9a6d-47e4-9da6-e88af92397b4
+  Kernel Version:             7.0.0-1024-azure
+  OS Image:                   K3s v1.34.1+k3s1
+  Operating System:           linux
+  Architecture:               amd64
+  Container Runtime Version:  containerd://2.1.4-k3s2
+  Kubelet Version:            v1.34.1+k3s1
+PodCIDR:                      10.42.0.0/24
+PodCIDRs:                     10.42.0.0/24
+ProviderID:                   aws:///us-east-1a/i-f59d8b4c934c33bba
+Non-terminated Pods:          (41 in total)
+  Namespace                   Name                                                         CPU Requests  CPU Limits  Memory Requests  Memory Limits  Age
+  ---------                   ----                                                         ------------  ----------  ---------------  -------------  ---
+  argocd                      argocd-application-controller-0                              50m (2%)      1 (51%)     128Mi (1%)       1Gi (13%)      22m
+  argocd                      argocd-applicationset-controller-7b9fb6574b-p5lqt            25m (1%)      150m (7%)   64Mi (0%)        128Mi (1%)     22m
+  argocd                      argocd-redis-fb4dcb86f-hldml                                 0 (0%)        0 (0%)      0 (0%)           0 (0%)         22m
+  argocd                      argocd-repo-server-9d5b8979b-bpxjt                           100m (5%)     1 (51%)     256Mi (3%)       768Mi (10%)    22m
+  argocd                      argocd-server-65b46594c4-hkw8c                               25m (1%)      200m (10%)  64Mi (0%)        256Mi (3%)     22m
+  cert-manager                cert-manager-56f44f7b67-hmphn                                10m (0%)      0 (0%)      32Mi (0%)        0 (0%)         20m
+  cert-manager                cert-manager-cainjector-55469cdb88-h4pqc                     0 (0%)        0 (0%)      0 (0%)           0 (0%)         20m
+  cert-manager                cert-manager-webhook-746595f985-8rk99                        0 (0%)        0 (0%)      0 (0%)           0 (0%)         20m
+  cloudnative-pg              cloudnative-pg-5d86985ccc-htppt                              50m (2%)      0 (0%)      128Mi (1%)       0 (0%)         20m
+  cloudnative-pg              plugin-barman-cloud-8bffc46cb-qjwqj                          50m (2%)      200m (10%)  64Mi (0%)        128Mi (1%)     20m
+  data                        nats-0                                                       50m (2%)      250m (12%)  128Mi (1%)       256Mi (3%)     20m
+  data                        nats-box-6cb478b4c9-jtkc5                                    0 (0%)        0 (0%)      0 (0%)           0 (0%)         20m
+  data                        postgres-app-1                                               150m (7%)     150m (7%)   512Mi (6%)       512Mi (6%)     14m
+  data                        redis-0                                                      0 (0%)        0 (0%)      0 (0%)           0 (0%)         15m
+  data                        redis-operator-78c9696677-qhz62                              50m (2%)      300m (15%)  128Mi (1%)       384Mi (5%)     20m
+  data                        zitadel-db-1                                                 150m (7%)     150m (7%)   512Mi (6%)       512Mi (6%)     14m
+  envoy-gateway-system        envoy-edge-sca-edge-7f55d4dd-559cd4d684-74jc2                110m (5%)     0 (0%)      544Mi (7%)       0 (0%)         16m
+  envoy-gateway-system        envoy-gateway-699f5c6d69-jh997                               50m (2%)      300m (15%)  128Mi (1%)       256Mi (3%)     19m
+  external-secrets            external-secrets-6d6fd54b7-6hm2d                             50m (2%)      0 (0%)      128Mi (1%)       0 (0%)         20m
+  external-secrets            external-secrets-cert-controller-7b6c4594b4-r85tn            10m (0%)      0 (0%)      32Mi (0%)        0 (0%)         20m
+  external-secrets            external-secrets-webhook-57fd58fc9c-sx89s                    10m (0%)      0 (0%)      32Mi (0%)        0 (0%)         20m
+  kube-system                 calico-kube-controllers-647475d5f6-dhzk2                     0 (0%)        0 (0%)      0 (0%)           0 (0%)         25m
+  kube-system                 calico-node-zprs9                                            250m (12%)    0 (0%)      0 (0%)           0 (0%)         25m
+  kube-system                 coredns-7896679cc-rv2vw                                      100m (5%)     0 (0%)      70Mi (0%)        170Mi (2%)     25m
+  kube-system                 kube-proxy-2f7px                                             0 (0%)        0 (0%)      0 (0%)           0 (0%)         25m
+  kube-system                 local-path-provisioner-578895bd58-6dtw7                      0 (0%)        0 (0%)      0 (0%)           0 (0%)         25m
+  kube-system                 metrics-server-7b9c9c4b9c-g7mbv                              100m (5%)     0 (0%)      70Mi (0%)        0 (0%)         25m
+  loki                        loki-0                                                       50m (2%)      250m (12%)  128Mi (1%)       512Mi (6%)     17m
+  nats                        nack-55f4f797ff-sg7gm                                        50m (2%)      250m (12%)  64Mi (0%)        128Mi (1%)     20m
+  observability               alertmanager-kube-prometheus-stack-alertmanager-0            25m (1%)      100m (5%)   64Mi (0%)        128Mi (1%)     14m
+  observability               alloy-6z9xd                                                  35m (1%)      100m (5%)   114Mi (1%)       128Mi (1%)     20m
+  observability               kube-prometheus-stack-grafana-6cb7578997-gxnsp               50m (2%)      300m (15%)  128Mi (1%)       512Mi (6%)     14m
+  observability               kube-prometheus-stack-kube-state-metrics-587849564c-82wnz    25m (1%)      100m (5%)   64Mi (0%)        128Mi (1%)     14m
+  observability               kube-prometheus-stack-operator-55f656b899-2dsjt              25m (1%)      100m (5%)   64Mi (0%)        128Mi (1%)     14m
+  observability               kube-prometheus-stack-prometheus-node-exporter-9rx7t         10m (0%)      50m (2%)    32Mi (0%)        64Mi (0%)      14m
+  observability               prometheus-kube-prometheus-stack-prometheus-0                50m (2%)      200m (10%)  128Mi (1%)       256Mi (3%)     14m
+  tempo                       tempo-0                                                      10m (0%)      250m (12%)  128Mi (1%)       256Mi (3%)     20m
+  vault                       vault-0                                                      50m (2%)      0 (0%)      128Mi (1%)       0 (0%)         16m
+  vault                       vault-1                                                      50m (2%)      0 (0%)      128Mi (1%)       0 (0%)         16m
+  vault                       vault-2                                                      50m (2%)      0 (0%)      128Mi (1%)       0 (0%)         16m
+  velero                      velero-ddb58c4b6-f6776                                       50m (2%)      500m (25%)  128Mi (1%)       512Mi (6%)     19m
+Allocated resources:
+  (Total limits may be over 100 percent, i.e., overcommitted.)
+  Resource           Requests      Limits
+  --------           --------      ------
+  cpu                1920m (99%)   5900m (305%)
+  memory             4446Mi (59%)  7146Mi (96%)
+  ephemeral-storage  0 (0%)        0 (0%)
+  hugepages-1Gi      0 (0%)        0 (0%)
+  hugepages-2Mi      0 (0%)        0 (0%)
+Events:
+  Type     Reason                          Age                From                   Message
+  ----     ------                          ----               ----                   -------
+  Normal   Starting                        25m                kube-proxy             
+  Normal   CertificateExpirationOK         25m                k3s-cert-monitor       Node and Certificate Authority certificates managed by k3s are OK
+  Normal   Starting                        25m                kubelet                Starting kubelet.
+  Warning  InvalidDiskCapacity             25m                kubelet                invalid capacity 0 on image filesystem
+  Normal   NodeHasSufficientMemory         25m (x3 over 25m)  kubelet                Node i-f59d8b4c934c33bba.ec2.internal status is now: NodeHasSufficientMemory
+  Normal   NodeHasNoDiskPressure           25m (x3 over 25m)  kubelet                Node i-f59d8b4c934c33bba.ec2.internal status is now: NodeHasNoDiskPressure
+  Normal   NodeHasSufficientPID            25m (x3 over 25m)  kubelet                Node i-f59d8b4c934c33bba.ec2.internal status is now: NodeHasSufficientPID
+  Normal   NodeAllocatableEnforced         25m                kubelet                Updated Node Allocatable limit across pods
+  Normal   NodePasswordValidationComplete  25m                k3s-supervisor         Deferred node password secret validation complete
+  Normal   Synced                          25m                cloud-node-controller  Node synced successfully
+  Normal   RegisteredNode                  25m                node-controller        Node i-f59d8b4c934c33bba.ec2.internal event: Registered Node i-f59d8b4c934c33bba.ec2.internal in Controller
+  Normal   NodeReady                       24m                kubelet                Node i-f59d8b4c934c33bba.ec2.internal status is now: NodeReady
+NAME                               CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+i-f59d8b4c934c33bba.ec2.internal   534m         27%      6723Mi          90%         
