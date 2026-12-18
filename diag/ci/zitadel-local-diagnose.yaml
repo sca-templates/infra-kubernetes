@@ -1,0 +1,424 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "50"
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"annotations":{"argocd.argoproj.io/sync-wave":"50"},"finalizers":["resources-finalizer.argocd.argoproj.io"],"name":"zitadel-local","namespace":"argocd"},"spec":{"destination":{"namespace":"zitadel","server":"https://kubernetes.default.svc"},"project":"default","sources":[{"chart":"zitadel","helm":{"releaseName":"zitadel","valueFiles":["$values/infrastructure/zitadel/values-base.yaml","$values/envs/local/zitadel.yaml"]},"repoURL":"https://charts.zitadel.com","targetRevision":"10.5.0"},{"ref":"values","repoURL":"https://github.com/sca-templates/infra-kubernetes","targetRevision":"feature/kong-envoy"},{"directory":{"include":"*-local.yaml","recurse":true},"path":"infrastructure/zitadel/manifests","repoURL":"https://github.com/sca-templates/infra-kubernetes","targetRevision":"feature/kong-envoy"},{"directory":{"recurse":true},"path":"infrastructure/zitadel/shared","repoURL":"https://github.com/sca-templates/infra-kubernetes","targetRevision":"feature/kong-envoy"}],"syncPolicy":{"automated":{"prune":true,"selfHeal":true},"retry":{"backoff":{"duration":"10s","factor":2,"maxDuration":"3m"},"limit":10},"syncOptions":["CreateNamespace=true","ApplyOutOfSyncOnly=true"]}}}
+  creationTimestamp: "2026-12-17T15:41:03Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  - post-delete-finalizer.argocd.argoproj.io
+  - post-delete-finalizer.argocd.argoproj.io/cleanup
+  generation: 37
+  name: zitadel-local
+  namespace: argocd
+  resourceVersion: "7485"
+  uid: 8d673710-28b4-42cb-881f-62b8611961ff
+operation:
+  initiatedBy:
+    automated: true
+  retry:
+    backoff:
+      duration: 10s
+      factor: 2
+      maxDuration: 3m
+    limit: 10
+  sync:
+    prune: true
+    revisions:
+    - 10.5.0
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    sources:
+    - chart: zitadel
+      helm:
+        releaseName: zitadel
+        valueFiles:
+        - $values/infrastructure/zitadel/values-base.yaml
+        - $values/envs/local/zitadel.yaml
+      repoURL: https://charts.zitadel.com
+      targetRevision: 10.5.0
+    - ref: values
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        include: '*-local.yaml'
+        recurse: true
+      path: infrastructure/zitadel/manifests
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        recurse: true
+      path: infrastructure/zitadel/shared
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+spec:
+  destination:
+    namespace: zitadel
+    server: https://kubernetes.default.svc
+  project: default
+  sources:
+  - chart: zitadel
+    helm:
+      releaseName: zitadel
+      valueFiles:
+      - $values/infrastructure/zitadel/values-base.yaml
+      - $values/envs/local/zitadel.yaml
+    repoURL: https://charts.zitadel.com
+    targetRevision: 10.5.0
+  - ref: values
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      include: '*-local.yaml'
+      recurse: true
+    path: infrastructure/zitadel/manifests
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      recurse: true
+    path: infrastructure/zitadel/shared
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+status:
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-17T15:51:30Z"
+    status: Progressing
+  operationState:
+    message: waiting for healthy state of batch/Job/zitadel-init
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        prune: true
+        revisions:
+        - 10.5.0
+        - 69a8d61fffef93b8c004f4de866f8818472aa41d
+        - 69a8d61fffef93b8c004f4de866f8818472aa41d
+        - 69a8d61fffef93b8c004f4de866f8818472aa41d
+        sources:
+        - chart: zitadel
+          helm:
+            releaseName: zitadel
+            valueFiles:
+            - $values/infrastructure/zitadel/values-base.yaml
+            - $values/envs/local/zitadel.yaml
+          repoURL: https://charts.zitadel.com
+          targetRevision: 10.5.0
+        - ref: values
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            include: '*-local.yaml'
+            recurse: true
+          path: infrastructure/zitadel/manifests
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            recurse: true
+          path: infrastructure/zitadel/shared
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ApplyOutOfSyncOnly=true
+    phase: Running
+    retryCount: 5
+    startedAt: "2026-12-17T15:41:11Z"
+    syncResult:
+      resources:
+      - group: ""
+        hookPhase: Succeeded
+        hookType: PreSync
+        kind: ServiceAccount
+        message: zitadel created
+        name: zitadel
+        namespace: zitadel
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        hookType: PreSync
+        kind: ServiceAccount
+        message: zitadel-login created
+        name: zitadel-login
+        namespace: zitadel
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        hookType: PreSync
+        kind: ConfigMap
+        message: zitadel-login-config-dotenv created
+        name: zitadel-login-config-dotenv
+        namespace: zitadel
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        hookType: PreSync
+        kind: Role
+        message: zitadel created
+        name: zitadel
+        namespace: zitadel
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        hookType: PreSync
+        kind: RoleBinding
+        message: zitadel created
+        name: zitadel
+        namespace: zitadel
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: ConfigMap
+        message: configmap/zitadel-config-yaml created
+        name: zitadel-config-yaml
+        namespace: zitadel
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: batch
+        hookPhase: Running
+        images:
+        - ghcr.io/zitadel/zitadel:v4.19.2
+        kind: Job
+        message: job.batch/zitadel-init created
+        name: zitadel-init
+        namespace: zitadel
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      revision: ""
+      revisions:
+      - 10.5.0
+      - 69a8d61fffef93b8c004f4de866f8818472aa41d
+      - 69a8d61fffef93b8c004f4de866f8818472aa41d
+      - 69a8d61fffef93b8c004f4de866f8818472aa41d
+      source:
+        repoURL: ""
+      sources:
+      - chart: zitadel
+        helm:
+          releaseName: zitadel
+          valueFiles:
+          - $values/infrastructure/zitadel/values-base.yaml
+          - $values/envs/local/zitadel.yaml
+        repoURL: https://charts.zitadel.com
+        targetRevision: 10.5.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*-local.yaml'
+          recurse: true
+        path: infrastructure/zitadel/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          recurse: true
+        path: infrastructure/zitadel/shared
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-17T15:54:50Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: ConfigMap
+    name: zitadel-config-yaml
+    namespace: zitadel
+    status: Synced
+    syncWave: -6
+    version: v1
+  - hook: true
+    kind: ConfigMap
+    name: zitadel-login-config-dotenv
+    namespace: zitadel
+    requiresPruning: true
+    version: v1
+  - kind: Service
+    name: zitadel
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - kind: Service
+    name: zitadel-login
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - hook: true
+    kind: ServiceAccount
+    name: zitadel
+    namespace: zitadel
+    requiresPruning: true
+    version: v1
+  - hook: true
+    kind: ServiceAccount
+    name: zitadel-login
+    namespace: zitadel
+    requiresPruning: true
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: zitadel
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: zitadel-login
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - group: batch
+    kind: Job
+    name: zitadel-init
+    namespace: zitadel
+    status: Synced
+    syncWave: -5
+    version: v1
+  - group: batch
+    kind: Job
+    name: zitadel-setup
+    namespace: zitadel
+    status: OutOfSync
+    syncWave: -4
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: zitadel-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: zitadel-db-credentials
+    namespace: zitadel
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: zitadel-login-service-key
+    namespace: zitadel
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: zitadel-login-session
+    namespace: zitadel
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: external-secrets.io
+    kind: ExternalSecret
+    name: zitadel-masterkey
+    namespace: zitadel
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: zitadel-api
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: zitadel-login
+    namespace: zitadel
+    status: OutOfSync
+    version: v1
+  - group: rbac.authorization.k8s.io
+    hook: true
+    kind: Role
+    name: zitadel
+    namespace: zitadel
+    requiresPruning: true
+    version: v1
+  - group: rbac.authorization.k8s.io
+    hook: true
+    kind: RoleBinding
+    name: zitadel
+    namespace: zitadel
+    requiresPruning: true
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Helm
+  - ""
+  - Directory
+  - Directory
+  summary:
+    images:
+    - ghcr.io/zitadel/zitadel:v4.19.2
+  sync:
+    comparedTo:
+      destination:
+        namespace: zitadel
+        server: https://kubernetes.default.svc
+      source:
+        repoURL: ""
+      sources:
+      - chart: zitadel
+        helm:
+          releaseName: zitadel
+          valueFiles:
+          - $values/infrastructure/zitadel/values-base.yaml
+          - $values/envs/local/zitadel.yaml
+        repoURL: https://charts.zitadel.com
+        targetRevision: 10.5.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*-local.yaml'
+          recurse: true
+        path: infrastructure/zitadel/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          recurse: true
+        path: infrastructure/zitadel/shared
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - 10.5.0
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    status: OutOfSync

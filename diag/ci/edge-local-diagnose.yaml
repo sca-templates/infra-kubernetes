@@ -1,0 +1,252 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "21"
+    kubectl.kubernetes.io/last-applied-configuration: |
+      {"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"annotations":{"argocd.argoproj.io/sync-wave":"21"},"finalizers":["resources-finalizer.argocd.argoproj.io"],"name":"edge-local","namespace":"argocd"},"spec":{"destination":{"namespace":"edge","server":"https://kubernetes.default.svc"},"project":"default","sources":[{"directory":{"recurse":true},"path":"infrastructure/edge/overlays/local","repoURL":"https://github.com/sca-templates/infra-kubernetes","targetRevision":"feature/kong-envoy"}],"syncPolicy":{"automated":{"prune":true,"selfHeal":true},"retry":{"backoff":{"duration":"10s","factor":2,"maxDuration":"3m"},"limit":10},"syncOptions":["CreateNamespace=true","ServerSideApply=true","ApplyOutOfSyncOnly=true"]}}}
+  creationTimestamp: "2026-12-17T15:40:57Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  generation: 85
+  name: edge-local
+  namespace: argocd
+  resourceVersion: "7707"
+  uid: f1cabcfa-aece-42ce-b4c3-cc2ac4bd4948
+spec:
+  destination:
+    namespace: edge
+    server: https://kubernetes.default.svc
+  project: default
+  sources:
+  - directory:
+      recurse: true
+    path: infrastructure/edge/overlays/local
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    - ApplyOutOfSyncOnly=true
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-17T15:55:34Z"
+    message: Namespace/zitadel is part of applications argocd/edge-local and postgres-app-local
+    type: SharedResourceWarning
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-17T15:45:36Z"
+    status: Healthy
+  history:
+  - deployStartedAt: "2026-12-17T15:40:59Z"
+    deployedAt: "2026-12-17T15:45:38Z"
+    id: 0
+    initiatedBy:
+      automated: true
+    revisions:
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    source:
+      repoURL: ""
+    sources:
+    - directory:
+        recurse: true
+      path: infrastructure/edge/overlays/local
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+  operationState:
+    finishedAt: "2026-12-17T15:55:38Z"
+    message: successfully synced (all tasks run)
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        autoHealAttemptsCount: 7
+        prune: true
+        resources:
+        - group: gateway.networking.k8s.io
+          kind: Gateway
+          name: sca-edge
+        - kind: Namespace
+          name: zitadel
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: envoy-demo
+        - group: gateway.networking.k8s.io
+          kind: HTTPRoute
+          name: http-to-https-redirect
+        revisions:
+        - 69a8d61fffef93b8c004f4de866f8818472aa41d
+        sources:
+        - directory:
+            recurse: true
+          path: infrastructure/edge/overlays/local
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ServerSideApply=true
+        - ApplyOutOfSyncOnly=true
+    phase: Succeeded
+    startedAt: "2026-12-17T15:55:34Z"
+    syncResult:
+      resources:
+      - group: ""
+        hookPhase: Succeeded
+        kind: Namespace
+        message: namespace/zitadel serverside-applied
+        name: zitadel
+        namespace: edge
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: gateway.networking.k8s.io
+        hookPhase: Succeeded
+        kind: Gateway
+        message: Gateway is healthy
+        name: sca-edge
+        namespace: edge
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: gateway.networking.k8s.io
+        hookPhase: Succeeded
+        kind: HTTPRoute
+        message: HTTPRoute is healthy
+        name: http-to-https-redirect
+        namespace: edge
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: gateway.networking.k8s.io
+        hookPhase: Running
+        kind: HTTPRoute
+        message: httproute.gateway.networking.k8s.io/envoy-demo serverside-applied
+        name: envoy-demo
+        namespace: edge
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      revision: ""
+      revisions:
+      - 69a8d61fffef93b8c004f4de866f8818472aa41d
+      source:
+        repoURL: ""
+      sources:
+      - directory:
+          recurse: true
+        path: infrastructure/edge/overlays/local
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-17T15:55:38Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: Namespace
+    name: edge
+    status: Synced
+    version: v1
+  - kind: Namespace
+    name: observability
+    status: Synced
+    version: v1
+  - kind: Namespace
+    name: zitadel
+    status: OutOfSync
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: alertmanager-edge-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: apps-wildcard-edge-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: envoy-edge-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: grafana-edge-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: cert-manager.io
+    kind: Certificate
+    name: zitadel-edge-tls
+    namespace: edge
+    status: Synced
+    syncWave: -10
+    version: v1
+  - group: gateway.envoyproxy.io
+    kind: HTTPRouteFilter
+    name: envoy-demo-direct-response
+    namespace: edge
+    status: Synced
+    syncWave: 1
+    version: v1alpha1
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sca-edge
+    namespace: edge
+    status: OutOfSync
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: envoy-demo
+    namespace: edge
+    status: OutOfSync
+    syncWave: 2
+    version: v1
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: http-to-https-redirect
+    namespace: edge
+    status: OutOfSync
+    syncWave: 1
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Directory
+  summary: {}
+  sync:
+    comparedTo:
+      destination:
+        namespace: edge
+        server: https://kubernetes.default.svc
+      source:
+        repoURL: ""
+      sources:
+      - directory:
+          recurse: true
+        path: infrastructure/edge/overlays/local
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - 69a8d61fffef93b8c004f4de866f8818472aa41d
+    status: OutOfSync
