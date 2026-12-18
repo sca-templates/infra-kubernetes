@@ -1,0 +1,1135 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+  creationTimestamp: "2026-12-18T13:07:43Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  generation: 27
+  name: cert-manager-local
+  namespace: argocd
+  ownerReferences:
+  - apiVersion: argoproj.io/v1alpha1
+    blockOwnerDeletion: true
+    controller: true
+    kind: ApplicationSet
+    name: platform-local
+    uid: 2ff87bc2-8848-443b-a09c-89523352352d
+  resourceVersion: "9506"
+  uid: b3db1c74-8838-40ec-8519-651d0eb073bc
+spec:
+  destination:
+    namespace: cert-manager
+    server: https://kubernetes.default.svc
+  ignoreDifferences:
+  - group: apiextensions.k8s.io
+    jqPathExpressions:
+    - .spec.versions[].schema
+    - .status
+    - .spec.conversion
+    - .spec.names.listKind
+    - .spec.preserveUnknownFields
+    kind: CustomResourceDefinition
+  - group: apps
+    jqPathExpressions:
+    - .spec.volumeClaimTemplates[].apiVersion
+    - .spec.volumeClaimTemplates[].kind
+    kind: StatefulSet
+  project: default
+  sources:
+  - chart: cert-manager
+    helm:
+      releaseName: cert-manager
+      valueFiles:
+      - $values/infrastructure/cert-manager/values-base.yaml
+      - $values/envs/local/cert-manager.yaml
+    repoURL: https://charts.jetstack.io
+    targetRevision: v1.21.1
+  - ref: values
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      include: '*.yaml'
+      recurse: true
+    path: infrastructure/cert-manager/manifests
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+    - ServerSideApply=true
+status:
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-18T13:09:25Z"
+    status: Healthy
+  history:
+  - deployStartedAt: "2026-12-18T13:08:05Z"
+    deployedAt: "2026-12-18T13:12:42Z"
+    id: 0
+    initiatedBy:
+      automated: true
+    revisions:
+    - v1.21.1
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    source:
+      repoURL: ""
+    sources:
+    - chart: cert-manager
+      helm:
+        releaseName: cert-manager
+        valueFiles:
+        - $values/infrastructure/cert-manager/values-base.yaml
+        - $values/envs/local/cert-manager.yaml
+      repoURL: https://charts.jetstack.io
+      targetRevision: v1.21.1
+    - ref: values
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        include: '*.yaml'
+        recurse: true
+      path: infrastructure/cert-manager/manifests
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+  operationState:
+    finishedAt: "2026-12-18T13:12:42Z"
+    message: successfully synced (no more tasks)
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        prune: true
+        revisions:
+        - v1.21.1
+        - 0a54889149db473dd190eb1eeec80a1c9886405b
+        - 0a54889149db473dd190eb1eeec80a1c9886405b
+        sources:
+        - chart: cert-manager
+          helm:
+            releaseName: cert-manager
+            valueFiles:
+            - $values/infrastructure/cert-manager/values-base.yaml
+            - $values/envs/local/cert-manager.yaml
+          repoURL: https://charts.jetstack.io
+          targetRevision: v1.21.1
+        - ref: values
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            include: '*.yaml'
+            recurse: true
+          path: infrastructure/cert-manager/manifests
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ApplyOutOfSyncOnly=true
+        - ServerSideApply=true
+    phase: Succeeded
+    startedAt: "2026-12-18T13:08:05Z"
+    syncResult:
+      resources:
+      - group: ""
+        hookPhase: Running
+        kind: Namespace
+        message: namespace/cert-manager serverside-applied
+        name: cert-manager
+        namespace: ""
+        status: Synced
+        syncPhase: PreSync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: ServiceAccount
+        message: serviceaccount/cert-manager-cainjector serverside-applied
+        name: cert-manager-cainjector
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: ServiceAccount
+        message: serviceaccount/cert-manager serverside-applied
+        name: cert-manager
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: ServiceAccount
+        message: serviceaccount/cert-manager-webhook serverside-applied
+        name: cert-manager-webhook
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: certificates.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: certificaterequests.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: orders.acme.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: issuers.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: clusterissuers.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apiextensions.k8s.io
+        hookPhase: Succeeded
+        kind: CustomResourceDefinition
+        message: CRD is healthy
+        name: challenges.acme.cert-manager.io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[approve]
+          APIGroups:[cert-manager.io] Resources:[signers] ResourceNames:[issuers.cert-manager.io/*
+          clusterissuers.cert-manager.io/*] NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io
+          serverside-applied"
+        name: cert-manager-controller-approve:cert-manager-io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-orders
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[update
+          patch] APIGroups:[acme.cert-manager.io] Resources:[orders orders/status]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[acme.cert-manager.io]
+          Resources:[orders challenges] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[clusterissuers issuers]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create delete] APIGroups:[acme.cert-manager.io]
+          Resources:[challenges] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[acme.cert-manager.io] Resources:[orders/finalizers] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[update] APIGroups:[cert-manager.io] Resources:[clusterissuers/finalizers
+          issuers/finalizers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch] APIGroups:[] Resources:[secrets] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create
+          patch] APIGroups:[] Resources:[events] ResourceNames:[] NonResourceURLs:[]}.
+          clusterrole.rbac.authorization.k8s.io/cert-manager-controller-orders serverside-applied"
+        name: cert-manager-controller-orders
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-cluster-view
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[clusterissuers] ResourceNames:[]
+          NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-cluster-view
+          serverside-applied"
+        name: cert-manager-cluster-view
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-issuers
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[update
+          patch] APIGroups:[cert-manager.io] Resources:[issuers issuers/status] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[cert-manager.io]
+          Resources:[issuers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch create update delete] APIGroups:[] Resources:[secrets] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[create patch] APIGroups:[] Resources:[events]
+          ResourceNames:[] NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-controller-issuers
+          serverside-applied"
+        name: cert-manager-controller-issuers
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-cainjector reconciled.
+          reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[certificates] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[] Resources:[secrets]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get create update patch]
+          APIGroups:[] Resources:[events] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch update patch] APIGroups:[admissionregistration.k8s.io] Resources:[validatingwebhookconfigurations
+          mutatingwebhookconfigurations] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch update patch] APIGroups:[apiregistration.k8s.io] Resources:[apiservices]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch update
+          patch] APIGroups:[apiextensions.k8s.io] Resources:[customresourcedefinitions]
+          ResourceNames:[] NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-cainjector
+          serverside-applied"
+        name: cert-manager-cainjector
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[update
+          patch] APIGroups:[cert-manager.io] Resources:[clusterissuers clusterissuers/status]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[cert-manager.io]
+          Resources:[clusterissuers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch create update delete] APIGroups:[] Resources:[secrets] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[create patch] APIGroups:[] Resources:[events]
+          ResourceNames:[] NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers
+          serverside-applied"
+        name: cert-manager-controller-clusterissuers
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[create]
+          APIGroups:[authorization.k8s.io] Resources:[subjectaccessreviews] ResourceNames:[]
+          NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews
+          serverside-applied"
+        name: cert-manager-webhook:subjectaccessreviews
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-edit reconciled.
+          reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[create
+          delete deletecollection patch update] APIGroups:[cert-manager.io] Resources:[certificates
+          certificaterequests issuers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[cert-manager.io] Resources:[certificates/status] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[delete deletecollection patch update] APIGroups:[acme.cert-manager.io]
+          Resources:[challenges] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[delete
+          deletecollection] APIGroups:[acme.cert-manager.io] Resources:[orders] ResourceNames:[]
+          NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-edit
+          serverside-applied"
+        name: cert-manager-edit
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-view reconciled.
+          reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[certificates certificaterequests
+          issuers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch]
+          APIGroups:[acme.cert-manager.io] Resources:[challenges orders] ResourceNames:[]
+          NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-view
+          serverside-applied"
+        name: cert-manager-view
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          list watch update] APIGroups:[certificates.k8s.io] Resources:[certificatesigningrequests]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update patch] APIGroups:[certificates.k8s.io]
+          Resources:[certificatesigningrequests/status] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[sign]
+          APIGroups:[certificates.k8s.io] Resources:[signers] ResourceNames:[issuers.cert-manager.io/*
+          clusterissuers.cert-manager.io/*] NonResourceURLs:[]}\n\t\t{Verbs:[create]
+          APIGroups:[authorization.k8s.io] Resources:[subjectaccessreviews] ResourceNames:[]
+          NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests
+          serverside-applied"
+        name: cert-manager-controller-certificatesigningrequests
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-challenges
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[update
+          patch] APIGroups:[acme.cert-manager.io] Resources:[challenges challenges/status]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[acme.cert-manager.io]
+          Resources:[challenges] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[issuers clusterissuers]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[]
+          Resources:[secrets] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create
+          patch] APIGroups:[] Resources:[events] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch create delete] APIGroups:[] Resources:[pods services] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch create delete update] APIGroups:[networking.k8s.io]
+          Resources:[ingresses] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch create delete update] APIGroups:[gateway.networking.k8s.io] Resources:[httproutes]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create] APIGroups:[route.openshift.io]
+          Resources:[routes/custom-host] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[acme.cert-manager.io] Resources:[challenges/finalizers] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[] Resources:[secrets]
+          ResourceNames:[] NonResourceURLs:[]}. clusterrole.rbac.authorization.k8s.io/cert-manager-controller-challenges
+          serverside-applied"
+        name: cert-manager-controller-challenges
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificates
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[update
+          patch] APIGroups:[cert-manager.io] Resources:[certificates certificates/status
+          certificaterequests certificaterequests/status] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get
+          list watch] APIGroups:[cert-manager.io] Resources:[certificates certificaterequests
+          clusterissuers issuers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[cert-manager.io] Resources:[certificates/finalizers certificaterequests/finalizers]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create delete get list
+          watch] APIGroups:[acme.cert-manager.io] Resources:[orders] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch create update delete patch]
+          APIGroups:[] Resources:[secrets] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create
+          patch] APIGroups:[] Resources:[events] ResourceNames:[] NonResourceURLs:[]}.
+          clusterrole.rbac.authorization.k8s.io/cert-manager-controller-certificates
+          serverside-applied"
+        name: cert-manager-controller-certificates
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRole
+        message: "clusterrole.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[create
+          update delete] APIGroups:[cert-manager.io] Resources:[certificates certificaterequests]
+          ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[cert-manager.io]
+          Resources:[certificates certificaterequests issuers clusterissuers] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[networking.k8s.io]
+          Resources:[ingresses] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[networking.k8s.io] Resources:[ingresses/finalizers] ResourceNames:[]
+          NonResourceURLs:[]}\n\t\t{Verbs:[get list watch] APIGroups:[gateway.networking.k8s.io]
+          Resources:[gateways httproutes listenersets] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[update]
+          APIGroups:[gateway.networking.k8s.io] Resources:[gateways/finalizers httproutes/finalizers
+          listenersets/finalizers] ResourceNames:[] NonResourceURLs:[]}\n\t\t{Verbs:[create
+          patch] APIGroups:[] Resources:[events] ResourceNames:[] NonResourceURLs:[]}.
+          clusterrole.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim
+          serverside-applied"
+        name: cert-manager-controller-ingress-shim
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-orders
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-orders
+          serverside-applied"
+        name: cert-manager-controller-orders
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-clusterissuers
+          serverside-applied"
+        name: cert-manager-controller-clusterissuers
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-ingress-shim
+          serverside-applied"
+        name: cert-manager-controller-ingress-shim
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-cainjector
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager-cainjector Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-cainjector
+          serverside-applied"
+        name: cert-manager-cainjector
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-approve:cert-manager-io
+          serverside-applied"
+        name: cert-manager-controller-approve:cert-manager-io
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-issuers
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-issuers
+          serverside-applied"
+        name: cert-manager-controller-issuers
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-challenges
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-challenges
+          serverside-applied"
+        name: cert-manager-controller-challenges
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificatesigningrequests
+          serverside-applied"
+        name: cert-manager-controller-certificatesigningrequests
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificates
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-controller-certificates
+          serverside-applied"
+        name: cert-manager-controller-certificates
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: ClusterRoleBinding
+        message: "clusterrolebinding.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager-webhook Namespace:cert-manager}. clusterrolebinding.rbac.authorization.k8s.io/cert-manager-webhook:subjectaccessreviews
+          serverside-applied"
+        name: cert-manager-webhook:subjectaccessreviews
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: Role
+        message: "role.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          list watch update] APIGroups:[] Resources:[secrets] ResourceNames:[cert-manager-webhook-ca]
+          NonResourceURLs:[]}\n\t\t{Verbs:[create] APIGroups:[] Resources:[secrets]
+          ResourceNames:[] NonResourceURLs:[]}. role.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving
+          serverside-applied"
+        name: cert-manager-webhook:dynamic-serving
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: Role
+        message: "role.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection
+          reconciled. reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          update patch] APIGroups:[coordination.k8s.io] Resources:[leases] ResourceNames:[cert-manager-cainjector-leader-election
+          cert-manager-cainjector-leader-election-core] NonResourceURLs:[]}\n\t\t{Verbs:[create]
+          APIGroups:[coordination.k8s.io] Resources:[leases] ResourceNames:[] NonResourceURLs:[]}.
+          role.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection serverside-applied"
+        name: cert-manager-cainjector:leaderelection
+        namespace: kube-system
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: Role
+        message: "role.rbac.authorization.k8s.io/cert-manager:leaderelection reconciled.
+          reconciliation required create\n\tmissing rules added:\n\t\t{Verbs:[get
+          update patch] APIGroups:[coordination.k8s.io] Resources:[leases] ResourceNames:[cert-manager-controller]
+          NonResourceURLs:[]}\n\t\t{Verbs:[create] APIGroups:[coordination.k8s.io]
+          Resources:[leases] ResourceNames:[] NonResourceURLs:[]}. role.rbac.authorization.k8s.io/cert-manager:leaderelection
+          serverside-applied"
+        name: cert-manager:leaderelection
+        namespace: kube-system
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: RoleBinding
+        message: "rolebinding.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager-cainjector Namespace:cert-manager}. rolebinding.rbac.authorization.k8s.io/cert-manager-cainjector:leaderelection
+          serverside-applied"
+        name: cert-manager-cainjector:leaderelection
+        namespace: kube-system
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: RoleBinding
+        message: "rolebinding.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager-webhook Namespace:cert-manager}. rolebinding.rbac.authorization.k8s.io/cert-manager-webhook:dynamic-serving
+          serverside-applied"
+        name: cert-manager-webhook:dynamic-serving
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        kind: RoleBinding
+        message: "rolebinding.rbac.authorization.k8s.io/cert-manager:leaderelection
+          reconciled. reconciliation required create\n\tmissing subjects added:\n\t\t{Kind:ServiceAccount
+          APIGroup: Name:cert-manager Namespace:cert-manager}. rolebinding.rbac.authorization.k8s.io/cert-manager:leaderelection
+          serverside-applied"
+        name: cert-manager:leaderelection
+        namespace: kube-system
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: Service
+        message: service/cert-manager serverside-applied
+        name: cert-manager
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: Service
+        message: service/cert-manager-cainjector serverside-applied
+        name: cert-manager-cainjector
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        kind: Service
+        message: service/cert-manager-webhook serverside-applied
+        name: cert-manager-webhook
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apps
+        hookPhase: Succeeded
+        images:
+        - quay.io/jetstack/cert-manager-cainjector:v1.21.1
+        kind: Deployment
+        message: deployment.apps/cert-manager-cainjector serverside-applied
+        name: cert-manager-cainjector
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apps
+        hookPhase: Succeeded
+        images:
+        - quay.io/jetstack/cert-manager-controller:v1.21.1
+        kind: Deployment
+        message: deployment.apps/cert-manager serverside-applied
+        name: cert-manager
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: apps
+        hookPhase: Succeeded
+        images:
+        - quay.io/jetstack/cert-manager-webhook:v1.21.1
+        kind: Deployment
+        message: deployment.apps/cert-manager-webhook serverside-applied
+        name: cert-manager-webhook
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: admissionregistration.k8s.io
+        hookPhase: Succeeded
+        kind: MutatingWebhookConfiguration
+        message: mutatingwebhookconfiguration.admissionregistration.k8s.io/cert-manager-webhook
+          serverside-applied
+        name: cert-manager-webhook
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: admissionregistration.k8s.io
+        hookPhase: Succeeded
+        kind: ValidatingWebhookConfiguration
+        message: validatingwebhookconfiguration.admissionregistration.k8s.io/cert-manager-webhook
+          serverside-applied
+        name: cert-manager-webhook
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: cert-manager.io
+        hookPhase: Succeeded
+        kind: ClusterIssuer
+        message: clusterissuer.cert-manager.io/sca-ca serverside-applied
+        name: sca-ca
+        namespace: cert-manager
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      - group: ""
+        hookPhase: Succeeded
+        hookType: PostSync
+        kind: ServiceAccount
+        message: cert-manager-startupapicheck created
+        name: cert-manager-startupapicheck
+        namespace: cert-manager
+        status: Synced
+        syncPhase: PostSync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        hookType: PostSync
+        kind: Role
+        message: cert-manager-startupapicheck:create-cert created
+        name: cert-manager-startupapicheck:create-cert
+        namespace: cert-manager
+        status: Synced
+        syncPhase: PostSync
+        version: v1
+      - group: rbac.authorization.k8s.io
+        hookPhase: Succeeded
+        hookType: PostSync
+        kind: RoleBinding
+        message: cert-manager-startupapicheck:create-cert created
+        name: cert-manager-startupapicheck:create-cert
+        namespace: cert-manager
+        status: Synced
+        syncPhase: PostSync
+        version: v1
+      - group: batch
+        hookPhase: Succeeded
+        hookType: PostSync
+        images:
+        - quay.io/jetstack/cert-manager-startupapicheck:v1.21.1
+        kind: Job
+        message: Reached expected number of succeeded pods
+        name: cert-manager-startupapicheck
+        namespace: cert-manager
+        status: Synced
+        syncPhase: PostSync
+        version: v1
+      revision: ""
+      revisions:
+      - v1.21.1
+      - 0a54889149db473dd190eb1eeec80a1c9886405b
+      - 0a54889149db473dd190eb1eeec80a1c9886405b
+      source:
+        repoURL: ""
+      sources:
+      - chart: cert-manager
+        helm:
+          releaseName: cert-manager
+          valueFiles:
+          - $values/infrastructure/cert-manager/values-base.yaml
+          - $values/envs/local/cert-manager.yaml
+        repoURL: https://charts.jetstack.io
+        targetRevision: v1.21.1
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/cert-manager/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-18T13:30:46Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: Service
+    name: cert-manager
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - kind: Service
+    name: cert-manager-cainjector
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - kind: Service
+    name: cert-manager-webhook
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: cert-manager-cainjector
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - kind: ServiceAccount
+    name: cert-manager-webhook
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: admissionregistration.k8s.io
+    kind: MutatingWebhookConfiguration
+    name: cert-manager-webhook
+    status: Synced
+    version: v1
+  - group: admissionregistration.k8s.io
+    kind: ValidatingWebhookConfiguration
+    name: cert-manager-webhook
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: certificaterequests.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: certificates.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: challenges.acme.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: clusterissuers.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: issuers.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: orders.acme.cert-manager.io
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: cert-manager
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: cert-manager-cainjector
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: cert-manager-webhook
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: cert-manager.io
+    kind: ClusterIssuer
+    name: sca-ca
+    status: Synced
+    syncWave: 10
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-cainjector
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-cluster-view
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-approve:cert-manager-io
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-certificates
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-certificatesigningrequests
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-challenges
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-clusterissuers
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-ingress-shim
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-issuers
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-controller-orders
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-edit
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-view
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: cert-manager-webhook:subjectaccessreviews
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-cainjector
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-approve:cert-manager-io
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-certificates
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-certificatesigningrequests
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-challenges
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-clusterissuers
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-ingress-shim
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-issuers
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-controller-orders
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: cert-manager-webhook:subjectaccessreviews
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: Role
+    name: cert-manager-webhook:dynamic-serving
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: Role
+    name: cert-manager-cainjector:leaderelection
+    namespace: kube-system
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: Role
+    name: cert-manager:leaderelection
+    namespace: kube-system
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding
+    name: cert-manager-webhook:dynamic-serving
+    namespace: cert-manager
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding
+    name: cert-manager-cainjector:leaderelection
+    namespace: kube-system
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding
+    name: cert-manager:leaderelection
+    namespace: kube-system
+    status: Synced
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Helm
+  - ""
+  - Directory
+  summary:
+    images:
+    - quay.io/jetstack/cert-manager-cainjector:v1.21.1
+    - quay.io/jetstack/cert-manager-controller:v1.21.1
+    - quay.io/jetstack/cert-manager-webhook:v1.21.1
+  sync:
+    comparedTo:
+      destination:
+        namespace: cert-manager
+        server: https://kubernetes.default.svc
+      ignoreDifferences:
+      - group: apiextensions.k8s.io
+        jqPathExpressions:
+        - .spec.versions[].schema
+        - .status
+        - .spec.conversion
+        - .spec.names.listKind
+        - .spec.preserveUnknownFields
+        kind: CustomResourceDefinition
+      - group: apps
+        jqPathExpressions:
+        - .spec.volumeClaimTemplates[].apiVersion
+        - .spec.volumeClaimTemplates[].kind
+        kind: StatefulSet
+      source:
+        repoURL: ""
+      sources:
+      - chart: cert-manager
+        helm:
+          releaseName: cert-manager
+          valueFiles:
+          - $values/infrastructure/cert-manager/values-base.yaml
+          - $values/envs/local/cert-manager.yaml
+        repoURL: https://charts.jetstack.io
+        targetRevision: v1.21.1
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          include: '*.yaml'
+          recurse: true
+        path: infrastructure/cert-manager/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - v1.21.1
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    - 0a54889149db473dd190eb1eeec80a1c9886405b
+    status: Synced

@@ -1,0 +1,294 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "50"
+  creationTimestamp: "2026-12-18T13:47:50Z"
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+  generation: 27
+  name: nack-local
+  namespace: argocd
+  ownerReferences:
+  - apiVersion: argoproj.io/v1alpha1
+    blockOwnerDeletion: true
+    controller: true
+    kind: ApplicationSet
+    name: messaging-local
+    uid: f8d4e268-8a42-49df-8492-dd9950a57154
+  resourceVersion: "9068"
+  uid: b8ee8f7a-7a1c-43d2-96d1-ebe4d282c6b5
+spec:
+  destination:
+    namespace: nats
+    server: https://kubernetes.default.svc
+  ignoreDifferences:
+  - group: apiextensions.k8s.io
+    jqPathExpressions:
+    - .spec.versions[].schema
+    - .status
+    - .spec.conversion
+    - .spec.names.listKind
+    - .spec.preserveUnknownFields
+    kind: CustomResourceDefinition
+  - group: apps
+    jqPathExpressions:
+    - .spec.volumeClaimTemplates[].apiVersion
+    - .spec.volumeClaimTemplates[].kind
+    kind: StatefulSet
+  project: default
+  sources:
+  - chart: nack
+    helm:
+      releaseName: nack
+      valueFiles:
+      - $values/infrastructure/nack/values-base.yaml
+      - $values/envs/local/nack.yaml
+    repoURL: https://nats-io.github.io/k8s/helm/charts
+    targetRevision: 0.35.0
+  - ref: values
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  - directory:
+      recurse: true
+    path: infrastructure/nack/manifests
+    repoURL: https://github.com/sca-templates/infra-kubernetes
+    targetRevision: feature/kong-envoy
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+      limit: 10
+    syncOptions:
+    - CreateNamespace=true
+    - ApplyOutOfSyncOnly=true
+    - ServerSideApply=true
+status:
+  controllerNamespace: argocd
+  health:
+    lastTransitionTime: "2026-12-18T13:49:17Z"
+    status: Healthy
+  history:
+  - deployStartedAt: "2026-12-18T13:47:58Z"
+    deployedAt: "2026-12-18T13:48:02Z"
+    id: 0
+    initiatedBy:
+      automated: true
+    revisions:
+    - 0.35.0
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    source:
+      repoURL: ""
+    sources:
+    - chart: nack
+      helm:
+        releaseName: nack
+        valueFiles:
+        - $values/infrastructure/nack/values-base.yaml
+        - $values/envs/local/nack.yaml
+      repoURL: https://nats-io.github.io/k8s/helm/charts
+      targetRevision: 0.35.0
+    - ref: values
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+    - directory:
+        recurse: true
+      path: infrastructure/nack/manifests
+      repoURL: https://github.com/sca-templates/infra-kubernetes
+      targetRevision: feature/kong-envoy
+  operationState:
+    finishedAt: "2026-12-18T13:48:57Z"
+    message: successfully synced (all tasks run)
+    operation:
+      initiatedBy:
+        automated: true
+      retry:
+        backoff:
+          duration: 10s
+          factor: 2
+          maxDuration: 3m
+        limit: 10
+      sync:
+        autoHealAttemptsCount: 3
+        prune: true
+        resources:
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: streams.jetstream.nats.io
+        - group: apiextensions.k8s.io
+          kind: CustomResourceDefinition
+          name: streamtemplates.jetstream.nats.io
+        revisions:
+        - 0.35.0
+        - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+        - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+        sources:
+        - chart: nack
+          helm:
+            releaseName: nack
+            valueFiles:
+            - $values/infrastructure/nack/values-base.yaml
+            - $values/envs/local/nack.yaml
+          repoURL: https://nats-io.github.io/k8s/helm/charts
+          targetRevision: 0.35.0
+        - ref: values
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        - directory:
+            recurse: true
+          path: infrastructure/nack/manifests
+          repoURL: https://github.com/sca-templates/infra-kubernetes
+          targetRevision: feature/kong-envoy
+        syncOptions:
+        - CreateNamespace=true
+        - ApplyOutOfSyncOnly=true
+        - ServerSideApply=true
+    phase: Succeeded
+    startedAt: "2026-12-18T13:48:51Z"
+    syncResult:
+      resources:
+      - group: apiextensions.k8s.io
+        hookPhase: Running
+        kind: CustomResourceDefinition
+        message: customresourcedefinition.apiextensions.k8s.io/streamtemplates.jetstream.nats.io
+          serverside-applied
+        name: streamtemplates.jetstream.nats.io
+        namespace: nats
+        status: Synced
+        syncPhase: Sync
+        version: v1
+      revision: ""
+      revisions:
+      - 0.35.0
+      - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+      - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+      source:
+        repoURL: ""
+      sources:
+      - chart: nack
+        helm:
+          releaseName: nack
+          valueFiles:
+          - $values/infrastructure/nack/values-base.yaml
+          - $values/envs/local/nack.yaml
+        repoURL: https://nats-io.github.io/k8s/helm/charts
+        targetRevision: 0.35.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          recurse: true
+        path: infrastructure/nack/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+  reconciledAt: "2026-12-18T14:07:49Z"
+  resourceHealthSource: appTree
+  resources:
+  - kind: ServiceAccount
+    name: jetstream-controller
+    namespace: nats
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: accounts.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: consumers.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: keyvalues.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: objectstores.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: streams.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apiextensions.k8s.io
+    kind: CustomResourceDefinition
+    name: streamtemplates.jetstream.nats.io
+    status: Synced
+    version: v1
+  - group: apps
+    kind: Deployment
+    name: nack
+    namespace: nats
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+    name: jetstream-controller-cluster-role
+    status: Synced
+    version: v1
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRoleBinding
+    name: jetstream-controller-cluster-role-binding
+    status: Synced
+    version: v1
+  sourceHydrator: {}
+  sourceTypes:
+  - Helm
+  - ""
+  - Directory
+  summary:
+    images:
+    - natsio/jetstream-controller:0.24.0
+  sync:
+    comparedTo:
+      destination:
+        namespace: nats
+        server: https://kubernetes.default.svc
+      ignoreDifferences:
+      - group: apiextensions.k8s.io
+        jqPathExpressions:
+        - .spec.versions[].schema
+        - .status
+        - .spec.conversion
+        - .spec.names.listKind
+        - .spec.preserveUnknownFields
+        kind: CustomResourceDefinition
+      - group: apps
+        jqPathExpressions:
+        - .spec.volumeClaimTemplates[].apiVersion
+        - .spec.volumeClaimTemplates[].kind
+        kind: StatefulSet
+      source:
+        repoURL: ""
+      sources:
+      - chart: nack
+        helm:
+          releaseName: nack
+          valueFiles:
+          - $values/infrastructure/nack/values-base.yaml
+          - $values/envs/local/nack.yaml
+        repoURL: https://nats-io.github.io/k8s/helm/charts
+        targetRevision: 0.35.0
+      - ref: values
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+      - directory:
+          recurse: true
+        path: infrastructure/nack/manifests
+        repoURL: https://github.com/sca-templates/infra-kubernetes
+        targetRevision: feature/kong-envoy
+    revisions:
+    - 0.35.0
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    - 055979930dfbc7b25d2ba0f7fd1d61d7065aa22a
+    status: Synced

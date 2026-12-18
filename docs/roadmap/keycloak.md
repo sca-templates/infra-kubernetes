@@ -48,7 +48,7 @@ No natural further phases → issues stay under M1.
   projected by ESO from `secret/keycloak-db/<env>`, `secret/keycloak/admin` and
   `secret/keycloak/test-user/<env>`.
 - The edge certificate (`keycloak-tls`) is issued by the `sca-ca`
-  `ClusterIssuer`; Kong serves Keycloak at `https://keycloak.local` (local:
+  `ClusterIssuer`; legacy edge gateway serves Keycloak at `https://keycloak.local` (local:
   `:8443`).
 - Bootstrap-only values: `KC_BOOTSTRAP_ADMIN_*` and the realm import are
   applied on first start; rotating the Vault values later (even with

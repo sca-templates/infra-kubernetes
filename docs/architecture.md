@@ -4,7 +4,7 @@ Reference for the `sca` platform on Kubernetes: layers, the component catalog,
 sync-waves, namespaces, the secret flow and the environment model. This is a
 **state document** — how the platform *is*. Beyond ArgoCD, cert-manager
 (Phase 1), Vault (Phase 2), external-secrets (Phase 3),
-cloudnative-pg (Phase 5), redis-operator (Phase 7), Kong (Phase 8),
+cloudnative-pg (Phase 5), redis-operator (Phase 7), Envoy Gateway/Edge (replaced legacy gateway),
 postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
 Zitadel (ADR-004 E1/E2), NATS/NACK (ADR-005),
 kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16)
@@ -27,8 +27,7 @@ resolves the `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` placeholders host-side):
   (git files generator over `argocd/messaging/<env>/*.yaml`): the descriptor
   files toggle NATS/NACK per environment; see [messaging.md](messaging.md) for
   the procedure.
-- `argocd/kong-<env>.yaml` — the **dedicated Kong `Application`** (flat-schema
-  CRDs, no SSA), seeded the same way.
+- dedicated edge Applications per environment (`envoy-gateway-<env>`, `edge-<env>`), seeded the same way.
 - `argocd/root-app-<env>.yaml` — the root `Application` (present for
   `dev`/`qa`/`prod`; `local` has none) that owns the **services registry**.
 - `argocd/services-<env>.yaml` — the **services registry** (app-repo-as-source):
@@ -39,8 +38,7 @@ resolves the `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` placeholders host-side):
   [workflow.md](workflow.md#services-app-repo-as-source) and
   [onboarding-new-service.md](onboarding-new-service.md).
 
-There is **no global `ServerSideApply`**; Kong, `postgres-app`, Redis and
-Zitadel are dedicated per-environment `Application`s (see [Sync-wave map](#sync-wave-map)
+There is **no global `ServerSideApply`** for some components; `postgres-app`, Redis, Zitadel and the edge Applications follow their per-application strategy (see [Sync-wave map](#sync-wave-map)
 and the [Deviations log](#deviations-log)).
 Nothing is deployed by hand after `make bootstrap`.
 
@@ -51,7 +49,7 @@ graph TD
     subgraph Git["infra-kubernetes"]
         MK["make bootstrap (sed seam)"] --> B["ApplicationSet apps-<env>.yaml"]
         MK --> M["ApplicationSet messaging-<env>.yaml"]
-        MK --> K["Application kong-<env>.yaml"]
+        MK --> EG["Applications envoy-gateway-<env>, edge-<env>"]
         A["root-app-<env>.yaml (dev/qa/prod)"] --> S["ApplicationSet services-<env>.yaml"]
     end
     subgraph ArgoCD["ArgoCD (per environment)"]
@@ -70,7 +68,7 @@ graph TD
         C --> C4[Zitadel]
     end
     subgraph Edge["Edge & Mesh"]
-        D --> D1[Kong]
+        D --> D1[Envoy Gateway]
     end
     subgraph Data["Data"]
         E --> E1[CloudNativePG / postgres-app + zitadel-db]
@@ -98,7 +96,7 @@ pins are set per component when that phase lands (values live under
 `infrastructure/<component>/` and `envs/<env>/` from Phase 1 on); in the table
 ArgoCD, cert-manager (Phase 1), Vault (Phase 2), external-secrets (Phase 3),
 cloudnative-pg (Phase 5), plugin-barman-cloud (#121), redis-operator (Phase 7),
-Kong (Phase 8),
+Envoy Gateway/Edge (replaced legacy gateway),
 postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
 Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
 kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16)
@@ -117,12 +115,12 @@ their own repositories — see
 | cloudnative-pg | `cloudnative-pg` | cloudnative-pg/cloudnative-pg | -10 | 5 | deployed (Phase 5) |
 | plugin-barman-cloud | `cloudnative-pg` | cloudnative-pg/plugin-barman-cloud | 10 | — (#121) | deployed (#121) |
 | redis-operator | `data` | ot-container-kit/redis-operator | -10 | 7 | deployed (Phase 7) |
-| kong | `kong` | kong/kong (DB-less) | 20 | 8 | deployed (Phase 8) |
+| Envoy Gateway + Edge | `envoy-gateway-system` / `edge` | Gateway API (Envoy) | 20/21 | migration | deployed |
 | postgres-app (+ zitadel-db) | `data` | CNPG `Cluster` CRs (raw) | 40 | 10 | deployed (Phase 10 + ADR-004 E1/E4) |
 | nats (JetStream) | `data` | nats/nats (JetStream) | 40 | — | deployed (NATS migration C1–C4, idle; optional per env) |
 | nack (JetStream controller) | `nats` | nats/nack | 50 | — | deployed (NATS migration C1–C4; optional per env) |
 | redis (CR) | `data` | `RedisReplication` CR | 40 | 12 | deployed (Phase 12) |
-| zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
+| zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Envoy Gateway) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1; radar M2 #29 planned) |
 | loki | `loki` | grafana-community/loki | 60 | 15 | deployed (Phase 15 M1) |
 | alloy | `observability` | grafana/alloy | 70 | 15 | deployed (Phase 15 M2) |
@@ -135,9 +133,9 @@ Notes:
 - **Status column** is the source of truth for "is it live?". ArgoCD,
   cert-manager (Phase 1), Vault (Phase 2), external-secrets (Phase 3),
   cloudnative-pg (Phase 5), plugin-barman-cloud (#121),
-  redis-operator (Phase 7), Kong (Phase 8),
+  redis-operator (Phase 7), Envoy Gateway/Edge (replaced legacy gateway),
   postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
-  Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
+  Zitadel (ADR-004 E1/E2), NATS/NACK (NATS migration C1–C4),
   kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16) and Velero
   (Phase 18) are deployed; the KPS radar M2 (#29) remains planned.
   The CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
@@ -175,17 +173,13 @@ Notes:
   NATS answers. See [ADR-005](adr/adr-005-kafka-to-nats-jetstream.md).
 - `zitadel` is a **dedicated multi-source `Application` per environment**
   (`zitadel-<env>`, wave 50): chart `zitadel/zitadel` 10.5.0, the `$values` refs,
-  four per-env ExternalSecrets and the shared TLS/Ingress resources reconcile
-  as one app. It uses the wave-40 `zitadel-db`; E2 terminates TLS at Kong,
-  reaches the h2c Service through the gRPC upstream protocol and is verified by
-  the edge discovery smoke. See [Deviations log](#deviations-log).
-- `kong` is a dedicated `Application` per environment (not via the
-  `ApplicationSet`): flat-schema CRDs break ArgoCD's structured-merge diff
-  under `ServerSideApply=true`, so it runs DB-less with `installCRDs: false`
-  and no SSA. Routing is declarative in git — a committed `Ingress`
-  (`ingressClassName: kong`) plus the `Kong*` CRs the bundled Ingress
-  Controller programs into Kong; the proxy serves TLS from a cert-manager leaf
-  (`sca-ca`). See [Deviations log](#deviations-log).
+  four per-env ExternalSecrets and shared edge/TLS resources reconcile
+  as one app. It uses the wave-40 `zitadel-db`; the Envoy Gateway edge terminates TLS
+  and routes to the h2c `zitadel` Service per `infrastructure/zitadel/`, verified by the edge smoke.
+  See [Deviations log](#deviations-log).
+- The edge is deployed as dedicated Applications per environment (`envoy-gateway-<env>`, `edge-<env>`)
+  using Gateway API (`Gateway`/`HTTPRoute`) with TLS from cert-manager (see `infrastructure/envoy-gateway/`
+  and `infrastructure/edge/`). See [Deviations log](#deviations-log).
 - `local` is the only environment running the full catalog including the
   observability stack; Velero, CNPG backups, and Vault Raft snapshots are
   **configured in all four** environments (local on Floci S3, external S3
@@ -227,7 +221,7 @@ graph LR
         P1[plugin-barman-cloud]
     end
     subgraph W20["20"]
-        K[Kong]
+        K[Envoy Gateway / Edge]
         O1[postgres-app ObjectStores]
     end
     subgraph W30["30"]
@@ -276,10 +270,10 @@ Key relationships:
 
 - **ESO (wave -10) before Vault-secret consumers**: every `ExternalSecret`
   needs the `external-secrets` operator and the `vault` `ClusterSecretStore`.
-- **Vault (wave 0) before Kong/Zitadel/datastores**, and `seed-vault.sh`
+- **Vault (wave 0) before the edge, Zitadel and datastores**, and `seed-vault.sh`
   (wave 10) runs after the Vault pod is `Running` — it is CI/manual, not an
   ArgoCD hook.
-- **Kong (wave 20) before everything behind the gateway.**
+- **Envoy Gateway (wave 20) and Edge (wave 21) before consumers behind the gateway.**
 - **Loki (wave 60) before Alloy (wave 70)**: the pod-log shipper writes to
   `loki.loki.svc.cluster.local`, so the receiver must exist first. Both are
   best-effort across Applications and the Alloy remotes retry until Loki is
@@ -328,10 +322,10 @@ Full inventory and runbooks: [secrets.md](secrets.md).
 | `vault` | Secrets SSOT |
 | `external-secrets` | Secret projection from Vault |
 | `cloudnative-pg` | PostgreSQL operator |
-| `kong` | API gateway |
+| `envoy-gateway` / `edge` | Edge gateway (Envoy Gateway) |
 | `data` | Datastores: postgres-app, zitadel-db, NATS JetStream, Redis — plus the redis-operator (Phase 7) |
 | `nats` | NACK JetStream controller |
-| `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Kong TLS) |
+| `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Envoy Gateway) |
 | `observability` | Metrics + Grafana + Alertmanager (Phase 14 M1) and Alloy pod-log collection (Phase 15 M2) |
 | `loki` | Log aggregation (Phase 15 M1; named after the chart, unlike the observability ns) |
 | `tempo` | Distributed tracing |
@@ -362,7 +356,7 @@ lands — through the NATS migration, C1):
 | cloudnative-pg | 1 | 1 | 2 | 2 |
 | redis-operator | 1 | 1 | 2 | 2 |
 | redis | 1 | 1 | 3 | 3 |
-| kong (gateway + controller, one Deployment) | 1 | 1 | 2 | 2 |
+| Envoy Gateway + Edge | 1 | 1 | 2 | 2 |
 | zitadel (API + login) | 1 | 1 | 3 | 3 |
 | postgres-app | 1 | 1 | 3 | 3 |
 | zitadel-db | 1 | 1 | 3 | 3 |
@@ -385,12 +379,13 @@ as each component lands; the log always explains *why*, never just *what*.
 
 | Component | Deviation | Reason |
 | --- | --- | --- |
-| Makefile owns the catalog wiring; the root app owns the services registry | `make bootstrap` seeds `argocd/apps-<env>.yaml` (platform `ApplicationSet`), `argocd/messaging-<env>.yaml` (optional NATS/NACK `ApplicationSet`) and `argocd/kong-<env>.yaml` (dedicated Kong `Application`) directly, with `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` resolved host-side (the PR head in CI). The root `Application` (`argocd/root-app-<env>.yaml`, present for `dev`/`qa`/`prod`; absent for `local`, which runs no services) owns **only** `argocd/services-<env>.yaml` — it never includes `apps-<env>`/`messaging-<env>`/`kong-<env>` | A single owner per object: the root app renders the catalog `ApplicationSet`/Kong app from its tracked source, but the CI smoke needs the generated children to track the **PR head**, which only a host-side seed can inject (and the runner cannot reach the EKS node's pod network to serve resolved content). Scoping the root app to the services registry removes the two-owner fight (the earlier `kong-local did not become Synced` came from the root app rendering the raw repo, where the unquoted `{{GIT_TARGET_BRANCH}}` parsed as a flow mapping) and keeps the Makefile the single seeder of the ref-under-test wiring |
+| Makefile owns the catalog wiring; the root app owns the services registry | `make bootstrap` seeds platform `ApplicationSet` manifests, optional messaging manifests, and dedicated edge gateway manifests per environment with `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` resolved host-side (the PR head in CI). The root `Application` (`argocd/root-app-<env>.yaml`, present for `dev`/`qa`/`prod`; absent for `local`) owns **only** `argocd/services-<env>.yaml` | Single owner per object; the Makefile seeds ref-under-test wiring for CI. |
 | local git serve (dev tooling) | `make local-git-up` stands up an in-cluster git daemon serving this repo's HEAD **verbatim** (`bootstrap/render-served-apps.sh` mirrors `HEAD` onto the serve branch — no placeholder substitution); local ArgoCD reconciles the served tree instead of GitHub. The CI cluster smoke does **not** use it — `make bootstrap` seeds the wiring host-side | The serving/reconciliation path is exercised on a developer machine; nothing on the serve needs substitution now that `make bootstrap` owns the wiring, so the serve mirrors the repo as-is. The CI runner cannot reach the EKS node's pod network (the emulator publishes only its own port), so the smoke seeds host-side rather than serving resolved content |
-| Kong | DB-less (`database: off`), `ingressController.installCRDs: false`, managed as a dedicated `Application`, no SSA | Kong ships flat-schema CRDs; structured-merge diff breaks under `ServerSideApply=true`, and `--include-crds` re-emits CRDs twice |
-| postgres-app | Dedicated raw `Application` per environment (`postgres-app-<env>`), not in the `ApplicationSet` generator list; one shared manifest directory with `directory.include: "*-<env>.yaml"`; within the Application, namespace/RBAC/policies are wave 0, credential and role `ExternalSecret`s are wave 10, `ObjectStore`s are wave 20, `Cluster`s and `DatabaseRole`s are wave 30, and bootstrap Jobs and `ScheduledBackup`s are wave 40 | The datastores are raw CNPG `Cluster` CRs, so the Helm-chart generator cannot render them. They run in **all four** environments (app DB + Zitadel DB), and the per-env `include` keeps a single source directory while selecting only that environment's CRs. Like Kong, the dedicated app is also what the cluster smoke discovers as `postgres-app-<env>`. The internal wave split keeps credentials before the `ObjectStore` that references them, the `ObjectStore` before the `Cluster` that archives through it, `DatabaseRole`s after their password Secrets, the bootstrap Job after the roles it grants, and the `ScheduledBackup` after a healthy datastore; the CI smoke seeds Vault before waiting for the catalog to converge |
+| Edge (historical) | Previously deployed as a dedicated DB-less gateway Application with CRD/SSA caveats; replaced by Envoy Gateway + Gateway API | See `infrastructure/envoy-gateway/` and `infrastructure/edge/` for current configuration. |
+| Edge (Envoy Gateway) | `sca-edge` declares `http`, `https-platform` (`*.local`) and `https-apps` (`*.apps.local.sca.internal`) listeners; platform TLS Secrets are issued into `edge` by cert-manager and route attachment uses the `edge-access=platform` and `edge-access=apps` namespace labels | The migrated HTTPRoutes referenced `sectionName: https-platform`, but the Gateway shipped only the `http` listener. Gateway API therefore never accepted the Grafana/Alertmanager/Zitadel routes, self-heal kept re-applying them and ArgoCD left `kube-prometheus-stack-local` `Synced/Degraded`; the strict cluster smoke gate correctly failed instead of tolerating a non-working platform. |
+| postgres-app | Dedicated raw `Application` per environment (`postgres-app-<env>`), not in the `ApplicationSet` generator list; one shared manifest directory with `directory.include: "*-<env>.yaml"`; internal waves order namespace/RBAC, credential/role `ExternalSecret`s, `ObjectStore`s, `Cluster`s/`DatabaseRole`s, then bootstrap Jobs and `ScheduledBackup`s | The datastores are raw CNPG `Cluster` CRs, so the Helm-chart generator cannot render them. The CI smoke seeds Vault before waiting for the catalog to converge. |
 | Keycloak retirement (ADR-004 E4) | All `keycloak-<env>` Applications, chart/values/realm/TLS manifests, per-env overlays, smoke, Vault seeds/paths, `keycloak-db` clusters/credentials/backups and Makefile/CI/Velero wiring were removed; Zitadel is the only IdP | E3 closed with no OIDC clients or service deployments to migrate, so there was no coexistence or service cutover to preserve. Keeping retired runtime would leave an unused identity plane, database and secret surface; removing it in one reviewed change keeps the catalog honest and makes rollback a clean revert rather than a forward-fix chain. The CNPG latest-backup restore smoke moved to `zitadel-db` and the External Secrets smoke to `secret/postgres-app/<env>`, so the platform gates still exercise live resources |
-| Zitadel (ADR-004 E1 + E2 edge) | Dedicated multi-source `Application` per environment (`zitadel-<env>`, wave 50) with chart + `$values` + per-env ExternalSecrets + shared `Certificate`/`Ingress` resources; Kong terminates TLS for `https://zitadel.local` and proxies the h2c `zitadel` Service via `konghq.com/protocol: grpc`, with a separate Ingress for `/ui/v2/login`; the DSN points at the retained CNPG `zitadel-db` cluster; `ExternalPort: 443` in every env so the issuer stays canonical | The E1 deployment kept h2c internal because a plain Kong/nginx proxy cannot proxy a generic h2c upstream (`Kong/kong#8767`, `Kong/kubernetes-ingress-controller#2473`), while Zitadel requires h2c for gRPC and the console (`zitadel.com/docs/self-hosting/manage/http2`). E2 uses Kong's gRPC upstream protocol plus route protocols `https,grpcs` to cross that boundary; the live gate passed on 2026-11-24 with discovery and login UI served over the Kong/TLS edge. The DSN mode is used because CNPG creates the database/owner at bootstrap, so the chart's default `CREATE DATABASE` init command would fail; `initJob.command: zitadel` runs only ZITADEL's own initialization. The runtime ConfigMap is de-hooked and applied at wave `-6` (before init/setup at `-5`/`-4`), so config edits converge instead of being skipped as Helm hooks. On the single-node local substrate the app/login/setup requests stay at 50m/25m/10m per container so the three-container setup Job can schedule. Zitadel `v4.19.2` ignores non-standard `ExternalPort` in discovery when `ExternalSecure: true` (`zitadel#11380`), so the edge stays canonical at 443. See [ADR-004](adr/adr-004-keycloak-to-zitadel.md) |
+| Zitadel (ADR-004 E1 + E2 edge) | Dedicated multi-source `Application` per environment (`zitadel-<env>`, wave 50) with chart + `$values` + per-env ExternalSecrets + shared edge TLS/resources (Gateway API); the Envoy Gateway edge terminates TLS for `https://zitadel.local` and routes to the h2c `zitadel` Service per `infrastructure/zitadel/`; the DSN points at the retained CNPG `zitadel-db` cluster; `ExternalPort: 443` in every env so the issuer stays canonical | See [ADR-004](adr/adr-004-keycloak-to-zitadel.md) and `infrastructure/zitadel/`. Zitadel `v4.19.2` ignores non-standard `ExternalPort` in discovery when `ExternalSecure: true`, so the edge stays canonical at 443. |
 | Zitadel login service key | `secret/zitadel/<env>` also carries `login_service_key_tls_crt` / `login_service_key_tls_key`; a wave `-10` ExternalSecret projects them as `zitadel-login-service-key` and shared values set `login.loginServiceKeySecretName` | ArgoCD renders the chart through `helm template`, where the chart's `lookup` sees no live Secret, so an unpinned keypair would be regenerated on every sync, rolling login/API pods and leaving login with `Errors.Token.Invalid` against the old session. Vault is the secrets SSOT; generating the pair once and projecting it through ESO keeps it stable across re-bootstraps and avoids overlapping rollouts wedging the single-node local substrate |
 | nats + nack | Both are optional elements of a dedicated `messaging-<env>` `ApplicationSet` (not the platform list); NACK is pinned at wave 50 (after the NATS server at 40), NATS ships "ready but idle" with no `Stream`/`Consumer` CRs, and the tier has no client auth yet | NACK connects to NATS at startup; the platform Applications are not children of a root app, so cross-Application sync-waves are not enforced, and placing NACK after NATS keeps the logical order while the controller retries until the server answers. Idle avoids committing streams before the toggle and the consumers exist (ADR-005); once the first consumer lands, NATS accounts/credentials are wired through Vault/ESO. Both use upstream charts, so the ApplicationSet covers them without dedicated app files. See [messaging.md](messaging.md) for the toggle and service-owned topology |
 | Messaging toggle (NATS/NACK) | A dedicated `argocd/messaging-<env>.yaml` `ApplicationSet` (git files generator over `argocd/messaging/<env>/*.yaml`) owns the optional NATS/NACK Applications; the descriptors exist in NATS mode and are removed for SNS/SQS mode. The app template sets `resources-finalizer.argocd.argoproj.io`, so removing a descriptor deletes the Application and its resources. The per-env values overlays (`envs/<env>/{nats,nack}.yaml`) remain in both modes | The platform list generator cannot express "this component is optional per environment". A git files generator is declarative and needs no values-flag conditionals: the file set in git *is* the mode. Keeping the values overlays makes switching back a descriptor-only change, while the finalizer guarantees SNS/SQS mode leaves no NATS pods behind (the idle tier has no data worth preserving). The app names stay `nats-<env>`/`nack-<env>`, so the existing smokes and catalog discovery are unchanged. Vault's `secret/messaging/<env>` is the runtime contract (`mode` + endpoints); the descriptor set is the deployment gate |
@@ -439,7 +434,7 @@ The following migrations are planned to optimize costs while maintaining service
 
 | Migration | Status | Notes |
 | --- | --- | --- |
-| Keycloak → Zitadel | **Done (E1–E4)** | E0 closed; E1 deployed Zitadel with a dedicated `zitadel-db`, and E2 validated the Kong/TLS edge with the smoke. E3 had no OIDC clients or service deployments to cut over; E4 removed Keycloak, `keycloak-db` and all platform wiring. Zitadel is the sole IdP; the [runbook](zitadel-cutover.md) remains as the historical per-client procedure. See [ADR-004](adr/adr-004-keycloak-to-zitadel.md). |
+| Keycloak → Zitadel | **Done (E1–E4)** | E0 closed; E1 deployed Zitadel with a dedicated `zitadel-db`, and E2 validated the Envoy Gateway edge with the smoke. E3 had no OIDC clients or service deployments to cut over; E4 removed Keycloak, `keycloak-db` and all platform wiring. Zitadel is the sole IdP; the [runbook](zitadel-cutover.md) remains as the historical per-client procedure. See [ADR-004](adr/adr-004-keycloak-to-zitadel.md). |
 | Kafka/Strimzi → NATS JetStream | **Done (C1–C4)** | NATS + NACK deployed idle (no `Stream`/`Consumer` CRs) behind the optional `messaging-<env>` ApplicationSet; remove `argocd/messaging/<env>/{nats,nack}.yaml` for SNS/SQS mode (nothing in-cluster). Contract `secret/messaging/<env>` carries `mode` + endpoints. Kafka/Strimzi removed in C3; the C4 toggle runbook and service-owned stream/consumer guide are in [messaging.md](messaging.md). No current consumers. |
 | Linkerd → CNI-native mTLS | **Done (D0–D5)** | D0 evaluated Cilium + WireGuard (primary), Calico + WireGuard (fallback) and k3s Flannel WireGuard-native / IPsec (not selected). [poc/cni-mtls](../poc/cni-mtls/README.md) records the failed Cilium `1.20.5` D2 gate. [ADR-009](adr/adr-009-calico-wireguard-fallback.md) and [poc/calico-wireguard](../poc/calico-wireguard/README.md) pin Calico `v3.31.7` with WireGuard; its D2 gate passed on 2026-11-17 with both nodes Ready, cross-node HTTP, one peer per node, recent handshake and positive byte counters. D3 landed the bootstrap-managed Calico + WireGuard + pinned kube-proxy substrate with `envs/<env>/cni.yaml` profiles and `bootstrap/smoke-cni.sh`; it is not an ArgoCD Application and has no sync-wave. WireGuard is authenticated node-to-node transport encryption, not workload mTLS; L7 retries/timeouts/traffic split and per-workload identity are lost. D4 removed Linkerd and D5 closed the docs; gates and inventory live in [ADR-008](adr/adr-008-cni-native-mtls.md). |
 | CNPG as RDS replacement | **Done** | Backups/PITR and the restore smoke passed live on 2026-11-14, closing the gate. |

@@ -1,0 +1,26 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: envoy-demo
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sca-edge
+      sectionName: https-platform
+  hostnames:
+    - envoy.local
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /demo
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: envoy-demo-direct-response

@@ -186,23 +186,32 @@ pins `python-version` or checkov adopts a `beartype` floor `>=0.23.1`.
 
 ### Ignored OSV advisories (via osv-scanner.toml)
 
-The shared security scan flags one OSV advisory in the checkov dependency
-chain. It is **inherent to checkov and has no fix in its resolution**, so it is
-explicitly ignored through `.github/osv-scanner.toml` (the standard ignore
+The shared security scan flags OSV advisories in the checkov dependency chain
+that are **inherent to checkov and have no fix in their resolution**, so they
+are explicitly ignored through `.github/osv-scanner.toml` (the standard ignore
 mechanism, honoured by `osv-scanner`) placed next to the
-`.github/requirements.txt` manifest that carries it:
+`.github/requirements.txt` manifest that carries them:
 
 | OSV | Package | Advisory | Mechanism |
 | --- | --- | --- | --- |
 | PYSEC-2026-1325 | ecdsa | Minerva P-256 timing attack | ignored — no upstream fix (out of scope) |
+| PYSEC-2026-4403 | orjson | Hash collision in `loads()` | ignored — no fixed release (latest 3.13.0 affected) |
+| PYSEC-2026-4404 | orjson | Heap overflow in `dumps()` | ignored — no fixed release (latest 3.13.0 affected) |
+| PYSEC-2026-4405 | orjson | Use-after-free in `loads()` | ignored — no fixed release (latest 3.13.0 affected) |
+| PYSEC-2026-4406 | orjson | Heap overflow in `dumps()` | ignored — no fixed release (latest 3.13.0 affected) |
 
-Rationale: `checkov==3.3.16` (current) declares `ecdsa<1.0.0,>=0.19.0`, which
-resolves to `ecdsa==0.19.2` (latest), and that release still carries the
-Minerva advisory — upstream explicitly considers side-channel attacks out of
-scope and publishes no fix. `ecdsa` is a build-time CI dependency, not a
-runtime component of the platform, and its vulnerable surface is not reachable
-from `checkov`'s IaC-scanning usage. It is re-evaluated when upstream publishes
-a fix.
+Rationale for `ecdsa`: `checkov==3.3.16` (current) declares
+`ecdsa<1.0.0,>=0.19.0`, which resolves to `ecdsa==0.19.2` (latest), and that
+release still carries the Minerva advisory — upstream explicitly considers
+side-channel attacks out of scope and publishes no fix. `ecdsa` is a build-time
+CI dependency, not a runtime component of the platform, and its vulnerable
+surface is not reachable from `checkov`'s IaC-scanning usage.
+
+Rationale for `orjson`: `checkov==3.3.16` pulls `orjson==3.12.0`; PyPI's latest
+release (`3.13.0`) is still inside every affected range and OSV lists no fixed
+release. `orjson` is a build-time CI dependency used to parse IaC manifests,
+not untrusted runtime input of the platform. All four entries are re-evaluated
+when upstream publishes a fix.
 
 The two `asteval` advisories (GHSA-89v8-rhwq-hf77, GHSA-9w56-46f6-3qhx) are
 **no longer ignored**. `checkov==3.3.16` hard-pins `asteval==1.0.6`, from which

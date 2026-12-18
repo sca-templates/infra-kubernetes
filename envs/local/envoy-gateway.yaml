@@ -1,0 +1,16 @@
+# envoy-gateway — local profile (developer cluster: 1 replica).
+# TODO: validate `deployment`/`pod` keys against `helm show values oci://docker.io/envoyproxy/gateway-helm --version v1.10.0`
+# and adjust replicas/resources/HPA/PDB/anti-affinity for the control plane as needed.
+
+deployment:
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 300m
+        memory: 256Mi
+  replicas: 1
+
+# TODO: confirm whether the chart exposes topologySpreadConstraints/affinity in `deployment.pod` for v1.10.0.

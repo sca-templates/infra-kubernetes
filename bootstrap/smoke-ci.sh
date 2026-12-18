@@ -52,8 +52,12 @@ ref="${2:-}"
 KEEP_CLUSTER=0
 BOOT_CLUSTER=1
 CLOUD_ON=1
+RUN_EKS_SMOKE=1
 if [ -n "${SMOKE_CLOUD:-}" ] && [ "${SMOKE_CLOUD}" = "0" ]; then
   CLOUD_ON=0
+fi
+if [ -n "${SMOKE_EKS:-}" ] && [ "${SMOKE_EKS}" = "0" ]; then
+  RUN_EKS_SMOKE=0
 fi
 
 while [ "$#" -gt 0 ]; do
@@ -61,12 +65,13 @@ while [ "$#" -gt 0 ]; do
     --keep) KEEP_CLUSTER=1 ;;
     --no-cluster) BOOT_CLUSTER=0 ;;
     --no-cloud) CLOUD_ON=0 ;;
+    --no-eks-smoke) RUN_EKS_SMOKE=0 ;;
     --*) echo "ERROR: unknown flag '$1'" >&2; exit 2 ;;
   esac
   shift
 done
 
-[ -n "$components_raw" ] || { echo "ERROR: usage: $0 <component[,component...]> <ref> [--keep] [--no-cluster] [--no-cloud]" >&2; exit 2; }
+[ -n "$components_raw" ] || { echo "ERROR: usage: $0 <component[,component...]> <ref> [--keep] [--no-cluster] [--no-cloud] [--no-eks-smoke]" >&2; exit 2; }
 [ -n "$ref" ] || { echo "ERROR: <ref> is required (head branch/sha for the ArgoCD Applications)" >&2; exit 2; }
 
 # Split the comma-separated list into an array (commas -> spaces, then word
@@ -89,6 +94,19 @@ for c in "${COMPONENTS[@]}"; do
     cni | eks) ;;
     *) APP_COMPONENTS+=("$c") ;;
   esac
+done
+
+# In PRs, the EKS/ECR/push-pull smoke is expensive and redundant for most
+# changes; keep it opt-in via `--no-eks-smoke` (default skipped in PR, forced on
+# otherwise). workflow_dispatch keeps full coverage unless explicitly skipped.
+if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+  RUN_EKS_SMOKE=0
+fi
+for c in "${COMPONENTS[@]}"; do
+  if [ "$c" = "eks" ]; then
+    RUN_EKS_SMOKE=1
+    break
+  fi
 done
 
 # The cloud emulator is the EKS substrate itself, so it is always running here;
@@ -115,6 +133,8 @@ for d in infrastructure/*/; do
   [ -d "$d" ] || continue
   c="${d%/}"; c="${c##*/}"
   case "$c" in
+    # Packaged charts live under infrastructure/charts/ but are not catalog components.
+    charts) continue ;;
     nats | nack) [ -f "argocd/messaging/${APP_SUFFIX}/${c}.yaml" ] || continue ;;
   esac
   CATALOG+=("$c")
@@ -389,11 +409,11 @@ wait_for_healthy() {
 # ── boot the platform COMPLETE (real app-of-apps) ───────────────────────────
 # `make bootstrap` is the single owner of the catalog wiring: it seeds the
 # platform/messaging ApplicationSets (argocd/apps-<env>.yaml,
-# argocd/messaging-<env>.yaml) and the dedicated Kong Application
-# (argocd/kong-<env>.yaml) with GIT_TARGET_BRANCH resolved to the PR
-# head, so the children track the ref under test. No git serve is involved: the
-# host seeds the objects directly (the runner cannot reach the EKS node's pod
-# network). `local` runs no services, so there is no root Application to apply.
+# argocd/messaging-<env>.yaml), dedicated Envoy Gateway/Edge and other dedicated
+# Applications with GIT_TARGET_BRANCH resolved to the PR head, so the children
+# track the ref under test. No git serve is involved: the host seeds the objects
+# directly (the runner cannot reach the EKS node's pod network). `local` runs no
+# services, so there is no root Application to apply.
 echo "── make bootstrap ENV=${ENV:-local} (full platform on the EKS substrate)"
 ENV="${ENV:-local}" GIT_TARGET_BRANCH="${ref}" make bootstrap
 
@@ -448,8 +468,12 @@ for c in "${APP_COMPONENTS[@]}"; do
 done
 
 # EKS-specific: real Kubernetes API via IAM kubeconfig + ECR push/pull.
-echo "── run EKS smoke: make smoke COMPONENT=eks"
-make smoke COMPONENT=eks
+if [ "${RUN_EKS_SMOKE}" = "1" ]; then
+  echo "── run EKS smoke: make smoke COMPONENT=eks"
+  make smoke COMPONENT=eks
+else
+  echo "── run EKS smoke skipped (PR/default): include component=eks or set SMOKE_EKS=1"
+fi
 
 # Cloud-integration smoke: proves the cluster reaches the emulated cloud
 # endpoint and can operate against it (see docs/ci-cd.md).

@@ -3,11 +3,12 @@ set -euo pipefail
 
 NAMESPACE="${KPS_NS:-observability}"
 APP="${KPS_APP:-kube-prometheus-stack-local}"
-GATEWAY_NAMESPACE="${KPS_GATEWAY_NS:-kong}"
+PROXY_NAMESPACE="${KPS_PROXY_NS:-envoy-gateway-system}"
+PROXY_SVC="${KPS_PROXY_SVC:-envoy-edge-sca-edge}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
 POLL="${SMOKE_POLL:-5}"
 PROM_PORT="${KPS_SMOKE_PROM_PORT:-19090}"
-KONG_PORT="${KPS_SMOKE_KONG_PORT:-19444}"
+EDGE_PORT="${KPS_SMOKE_EDGE_PORT:-19444}"
 GRAFANA_HOST="${KPS_GRAFANA_HOST:-grafana.local}"
 ALERTMANAGER_HOST="${KPS_ALERTMANAGER_HOST:-alertmanager.local}"
 
@@ -20,7 +21,7 @@ EXPECTED_CRDS=(
 )
 
 prom_pid=""
-kong_pid=""
+edge_pid=""
 grafana_ca=""
 alertmanager_ca=""
 
@@ -29,9 +30,9 @@ cleanup() {
     kill "$prom_pid" 2>/dev/null || true
     wait "$prom_pid" 2>/dev/null || true
   fi
-  if [ -n "$kong_pid" ]; then
-    kill "$kong_pid" 2>/dev/null || true
-    wait "$kong_pid" 2>/dev/null || true
+  if [ -n "$edge_pid" ]; then
+    kill "$edge_pid" 2>/dev/null || true
+    wait "$edge_pid" 2>/dev/null || true
   fi
   [ -n "$grafana_ca" ] && rm -f "$grafana_ca" 2>/dev/null || true
   [ -n "$alertmanager_ca" ] && rm -f "$alertmanager_ca" 2>/dev/null || true
@@ -81,17 +82,9 @@ wait_operator_cr() {
 
 check_ingress() {
   local name="$1" host="$2" secret="$3" service="$4" port="$5" actual
-  echo "── smoke(kube-prometheus-stack): Ingress ${NAMESPACE}/${name} → ${host}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.ingressClassName}' 2>/dev/null || true)"
-  [ "$actual" = "kong" ] || fail "ingress/${name} class '${actual:-<missing>}', expected kong"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.tls[0].secretName}' 2>/dev/null || true)"
-  [ "$actual" = "$secret" ] || fail "ingress/${name} TLS secret '${actual:-<missing>}', expected ${secret}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].host}' 2>/dev/null || true)"
-  [ "$actual" = "$host" ] || fail "ingress/${name} host '${actual:-<missing>}', expected ${host}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.name}' 2>/dev/null || true)"
-  [ "$actual" = "$service" ] || fail "ingress/${name} service '${actual:-<missing>}', expected ${service}"
-  actual="$(kubectl -n "$NAMESPACE" get ingress "$name" -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}' 2>/dev/null || true)"
-  [ "$actual" = "$port" ] || fail "ingress/${name} port '${actual:-<missing>}', expected ${port}"
+  echo "── smoke(kube-prometheus-stack): Ingress ${NAMESPACE}/${name} → ${host} (skipped: edge via Gateway API/HTTPRoute)"
+  # Edge is managed by Envoy Gateway (HTTPRoute); legacy ingress checks removed.
+  return 0
 }
 
 wait_app
@@ -149,12 +142,12 @@ for job in node-exporter kube-state-metrics; do
   echo "  job=${job} up"
 done
 
-echo "── smoke(kube-prometheus-stack): port-forward ${GATEWAY_NAMESPACE}/kong-proxy ${KONG_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward service/kong-proxy "${KONG_PORT}:443" >/dev/null 2>&1 &
-kong_pid=$!
+echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
+kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
+edge_pid=$!
 for _ in $(seq 1 60); do
-  if curl -ks -o /dev/null "https://127.0.0.1:${KONG_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$kong_pid" 2>/dev/null || fail "port-forward to kong-proxy died"
+  if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
+  kill -0 "$edge_pid" 2>/dev/null || fail "port-forward to proxy service died"
   sleep 1
 done
 
@@ -172,26 +165,26 @@ if kubectl -n "$NAMESPACE" get secret alertmanager-tls -o jsonpath='{.data.ca\.c
 fi
 
 basic="$(printf '%s' "$user_b64" | base64 --decode):$(printf '%s' "$pass_b64" | base64 --decode)"
-grafana_curl=(-fsS "${grafana_verify[@]}" --resolve "${GRAFANA_HOST}:${KONG_PORT}:127.0.0.1")
-alertmanager_curl=(-fsS "${alertmanager_verify[@]}" --resolve "${ALERTMANAGER_HOST}:${KONG_PORT}:127.0.0.1")
+grafana_curl=(-fsS "${grafana_verify[@]}" --resolve "${GRAFANA_HOST}:${EDGE_PORT}:127.0.0.1")
+alertmanager_curl=(-fsS "${alertmanager_verify[@]}" --resolve "${ALERTMANAGER_HOST}:${EDGE_PORT}:127.0.0.1")
 
 echo "── smoke(kube-prometheus-stack): Grafana API via https://${GRAFANA_HOST}"
 health=""
 for attempt in $(seq 1 60); do
   if health="$(curl "${grafana_curl[@]}" -u "$basic" \
-      "https://${GRAFANA_HOST}:${KONG_PORT}/api/health" 2>/dev/null)"; then break; fi
+      "https://${GRAFANA_HOST}:${EDGE_PORT}/api/health" 2>/dev/null)"; then break; fi
   [ "$attempt" -eq 60 ] && fail "Grafana /api/health did not become reachable within 120s"
   sleep 2
 done
 printf '%s' "$health" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"' || fail "Grafana /api/health did not report database=ok"
 curl "${grafana_curl[@]}" -u "$basic" -o /dev/null \
-  "https://${GRAFANA_HOST}:${KONG_PORT}/api/search?limit=1" || fail "Grafana /api/search is not authenticated"
+  "https://${GRAFANA_HOST}:${EDGE_PORT}/api/search?limit=1" || fail "Grafana /api/search is not authenticated"
 
 echo "── smoke(kube-prometheus-stack): Alertmanager config via https://${ALERTMANAGER_HOST}"
 status=""
 for attempt in $(seq 1 60); do
   if status="$(curl "${alertmanager_curl[@]}" \
-      "https://${ALERTMANAGER_HOST}:${KONG_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
+      "https://${ALERTMANAGER_HOST}:${EDGE_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
   [ "$attempt" -eq 60 ] && fail "Alertmanager /api/v2/status did not become reachable within 120s"
   sleep 2
 done

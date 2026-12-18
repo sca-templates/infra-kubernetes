@@ -1,0 +1,14 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: envoy-demo-direct-response
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  directResponse:
+    contentType: text/plain
+    statusCode: 200
+    body:
+      type: Inline
+      inline: "envoy ok"

@@ -10,7 +10,7 @@ End-to-end bootstrap (local environment):
 1. `make prereqs` — install pinned kubectl/helm into `~/.local/bin` (idempotent; docker required for the Floci emulator).
 2. `make eks-up` — boot the Floci emulated EKS substrate (a real single-node k3s node + ECR) and point kubectl at it.
 3. `make bootstrap` — install ArgoCD, seed the catalog wiring
-   (`argocd/apps-${ENV}.yaml` ApplicationSet + `argocd/kong-${ENV}.yaml`) with
+   (`argocd/apps-${ENV}.yaml` ApplicationSet and the dedicated edge/gateway Applications defined in `docs/architecture.md`) with
    `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` resolved host-side, then apply the
    root Application (`argocd/root-app-${ENV}.yaml`, `dev`/`qa`/`prod` only).
    ArgoCD syncs every component in sync-wave order. Watch with `make status`.
@@ -87,8 +87,7 @@ Mirrors `AGENTS.md` §9 and `docs/workflow.md`:
   but the number of PRs/commits is a judgment call driven by the change. A
   component that does not turn green **rolls back** — no `fix` chains, no
   ad-hoc `ignoreDifferences`/SSA patches.
-- **No global `ServerSideApply`.** Kong runs as a dedicated Application with no
-  SSA.
+- **No global `ServerSideApply`.** Follow the per-application strategy in `docs/architecture.md`.
 - **ESO uses a short (`~5 min`) `refreshInterval` in local** — never restart
   ESO by hand.
 - **Nothing is deployed by hand after `make bootstrap`** — never `kubectl

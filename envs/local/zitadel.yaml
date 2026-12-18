@@ -17,6 +17,14 @@ login:
     limits:
       cpu: 500m
       memory: 512Mi
+initJob:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
 setupJob:
   resources:
     requests:

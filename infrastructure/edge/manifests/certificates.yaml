@@ -1,0 +1,104 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: zitadel-edge-tls
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  secretName: zitadel-edge-tls
+  issuerRef:
+    name: sca-ca
+    kind: ClusterIssuer
+  commonName: zitadel.local
+  dnsNames:
+    - zitadel.local
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-edge-tls
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  secretName: grafana-edge-tls
+  issuerRef:
+    name: sca-ca
+    kind: ClusterIssuer
+  commonName: grafana.local
+  dnsNames:
+    - grafana.local
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: alertmanager-edge-tls
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  secretName: alertmanager-edge-tls
+  issuerRef:
+    name: sca-ca
+    kind: ClusterIssuer
+  commonName: alertmanager.local
+  dnsNames:
+    - alertmanager.local
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: envoy-edge-tls
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  secretName: envoy-edge-tls
+  issuerRef:
+    name: sca-ca
+    kind: ClusterIssuer
+  commonName: envoy.local
+  dnsNames:
+    - envoy.local
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: apps-wildcard-edge-tls
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  secretName: apps-wildcard-edge-tls
+  issuerRef:
+    name: sca-ca
+    kind: ClusterIssuer
+  commonName: '*.apps.local.sca.internal'
+  dnsNames:
+    - '*.apps.local.sca.internal'
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: RSA
+    size: 2048

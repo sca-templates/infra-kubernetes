@@ -1,0 +1,9 @@
+# TODO: add ClientTrafficPolicy, BackendTrafficPolicy, and security header policies as needed.
+# - ClientTrafficPolicy: timeouts, HTTP/2, X-Forwarded-For trust, connection limits.
+# - BackendTrafficPolicy: longer timeouts/retries/circuit breaking for Zitadel gRPC streaming if applicable.
+# - Security headers (HSTS etc.) via filters/policies as supported by Envoy Gateway.
+# Add NetworkPolicies for envoy-gateway-system and edge if required by the platform baseline.
+apiVersion: v1
+kind: List
+metadata: {}
+items: []

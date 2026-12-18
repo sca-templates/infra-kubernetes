@@ -12,9 +12,9 @@ repo.
   projections. Services do **not** live here — each service owns its `deploy/`
   in its own repo (app-repo-as-source, [docs/onboarding-new-service.md](docs/onboarding-new-service.md)).
 - ArgoCD app-of-apps: `make bootstrap` seeds the platform catalog
-  (`apps-<env>.yaml` ApplicationSet + the optional `messaging-<env>.yaml`
-  ApplicationSet + the dedicated `kong-<env>.yaml` and
-  `postgres-app-<env>.yaml` Applications) with
+  (`apps-<env>.yaml` ApplicationSet, the optional `messaging-<env>.yaml`
+  ApplicationSet, dedicated `envoy-gateway-<env>.yaml`, `edge-<env>.yaml`,
+  `postgres-app-<env>.yaml` and related per-architecture apps) with
   `{{GIT_REPO_URL}}`/`{{GIT_TARGET_BRANCH}}` resolved host-side; the root
   Application (`root-app-<env>.yaml`, `dev`/`qa`/`prod` only) owns the services
   registry (`services-<env>.yaml`, never `local`).
@@ -66,12 +66,13 @@ live under `infrastructure/<component>/` + `envs/<env>/`.
 | CloudNativePG | `cloudnative-pg` | cloudnative-pg/cloudnative-pg | PostgreSQL operator | — | **deployed** (Phase 5) |
 | Barman Cloud plugin | `cloudnative-pg` | cloudnative-pg/plugin-barman-cloud | CNPG-I backup/WAL archiving plugin (`ObjectStore`) | — | **deployed** (#121) |
 | redis-operator | `data` | ot-container-kit/redis-operator | Redis operator | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 7) |
-| Kong | `kong` | kong/kong (DB-less) | Edge gateway, dedicated Application, no SSA | [infra-kong](https://github.com/sca-templates/infra-kong) | **deployed** (Phase 8) |
+| Envoy Gateway | `envoy-gateway-system` | gateway-helm (packaged) | Gateway API control plane (dedicated Application) | — | **deployed** (Envoy Gateway migration) |
+| Edge (`sca-edge`) | `edge` | Gateway API (Envoy) | Gateway + HTTPRoutes for platform/apps (dedicated Application) | — | **deployed** (Envoy Gateway migration) |
 | postgres-app (+ zitadel-db) | `data` | CNPG `Cluster` CRs (raw) | App + Zitadel databases; all 4 envs | [infra-postgres](https://github.com/sca-templates/infra-postgres) | **deployed** (Phase 10 + ADR-004 E1/E4) |
 | NATS JetStream | `data` | nats/nats (JetStream) | Event backbone (idle; no Stream/Consumer CRs); optional per env | — | **deployed** (NATS migration C1–C4) |
 | NACK | `nats` | nats/nack | JetStream controller (Stream/Consumer CRDs); optional per env | — | **deployed** (NATS migration C1–C4) |
 | Redis | `data` | `RedisReplication` CR | Cache | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 12) |
-| Zitadel | `zitadel` | zitadel/zitadel (h2c behind Kong TLS) | OIDC IdP (ADR-004 E1/E2); edge validated | — | **deployed** (E1/E2 validated) |
+| Zitadel | `zitadel` | zitadel/zitadel (h2c behind Envoy Gateway TLS) | OIDC IdP (ADR-004 E1/E2); edge via Gateway API | — | **deployed** (E1/E2 validated, Envoy Gateway) |
 | kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager (M1) | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1; radar M2 #29 planned) |
 | Loki | `loki` | grafana-community/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | **deployed** (Phase 15 M1) |
 | Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | **deployed** (Phase 15 M2) |
@@ -103,7 +104,8 @@ before CRs; Vault before ESO syncs; datastores before consumers.
 | 0 | Vault |
 | 10 | Vault seeded by `bootstrap/seed-vault.sh` after pod `Running` (CI/manual, not an ArgoCD hook) |
 | 10 | plugin-barman-cloud (CNPG-I backup plugin, after the operator at -10 and before datastores at 40) |
-| 20 | Kong |
+| 20 | Envoy Gateway (`envoy-gateway-<env>`) |
+| 21 | Edge Gateway API (`edge-<env>`) |
 | 40 | Datastores: postgres-app, zitadel-db (CNPG), nats (JetStream), redis CRs |
 | 50 | Consumers: zitadel (after `zitadel-db` at 40); nack (JetStream controller, after `nats` at 40) |
 | 60 | Observability: kube-prometheus-stack, loki, tempo |
