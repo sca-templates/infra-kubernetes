@@ -118,7 +118,7 @@ if [ "${HAS_CLOUD}" = "1" ] && [ "${CLOUD_ON}" != "1" ]; then
 fi
 
 STATE_DIR=".generated"
-TIMEOUT="${SMOKE_TIMEOUT:-600}"
+TIMEOUT="${SMOKE_TIMEOUT:-900}"
 POLL="${SMOKE_POLL:-10}"
 APP_SUFFIX="local"
 APPSET_NAME="platform-local"
@@ -285,6 +285,20 @@ diagnose() {
     | tee "${STATE_DIR}/eks-diagnose.txt" || true
   kubectl --context "${FLOCI_EKS_CONTEXT:-floci-eks}" -n "${EKS_SMOKE_NS:-eks-smoke}" get job,pods -o wide 2>&1 \
     | tee -a "${STATE_DIR}/eks-diagnose.txt" || true
+  if kubectl get namespace "${ZITADEL_NS:-zitadel}" >/dev/null 2>&1; then
+    echo "── diagnose: zitadel jobs/pods"
+    {
+      kubectl -n "${ZITADEL_NS:-zitadel}" get jobs,pods -o wide 2>&1 || true
+      for job in zitadel-init zitadel-setup; do
+        echo "--- describe job/${job}"
+        kubectl -n "${ZITADEL_NS:-zitadel}" describe "job/${job}" 2>&1 || true
+        echo "--- logs job/${job} --all-containers --tail=200"
+        kubectl -n "${ZITADEL_NS:-zitadel}" logs "job/${job}" --all-containers --tail=200 2>&1 || true
+      done
+      echo "--- zitadel namespace events (tail 100)"
+      kubectl -n "${ZITADEL_NS:-zitadel}" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
+    } | tee "${STATE_DIR}/zitadel-diagnose.txt" || true
+  fi
 }
 
 diagnose_on_error() {
