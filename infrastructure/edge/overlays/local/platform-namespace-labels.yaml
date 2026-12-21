@@ -1,10 +1,12 @@
-# TODO: ArgoCD may not own these Namespaces (created by other Apps). If conflicts occur,
-# apply labels out-of-band: kubectl label ns zitadel observability edge-access=platform --overwrite
 apiVersion: v1
 kind: Namespace
 metadata:
   name: zitadel
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    argocd.argoproj.io/sync-wave: "0"
   labels:
+    db-access: "true"
     edge-access: platform
 ---
 apiVersion: v1
