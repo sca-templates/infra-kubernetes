@@ -180,21 +180,42 @@ trap cleanup EXIT
 
 DIAGNOSED=0
 
+diagnose_application() {
+  local app="$1" group kind namespace name status message resource
+  echo "── diagnose: Application/${app}"
+  kubectl get application "${app}" -n argocd -o yaml 2>/dev/null | tee "${STATE_DIR}/${app}-diagnose.yaml" || true
+  echo "── diagnose: ${app} status.conditions"
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+  echo "── diagnose: ${app} operationState"
+  kubectl get application "${app}" -n argocd -o jsonpath='{.status.operationState.phase}{" — "}{.status.operationState.message}{"\n"}' 2>/dev/null || true
+  echo "── diagnose: ${app} managed resources (status.resources)"
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.kind}/{.namespace}/{.name} {.status}{"\n"}{end}' 2>/dev/null || true
+  echo "── diagnose: ${app} syncResult resources"
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.operationState.syncResult.resources[*]}{.kind}/{.namespace}/{.name} {.status} {.message}{"\n"}{end}' 2>/dev/null || true
+  echo "── diagnose: ${app} OutOfSync resources (live YAML + managedFields)"
+  while IFS=$'\t' read -r group kind namespace name status message; do
+    [ "${status}" = "OutOfSync" ] || continue
+    resource="${kind}"
+    [ -z "${group}" ] || resource="${kind}.${group}"
+    echo "--- ${resource} ${namespace}/${name} ${message}"
+    if [ -n "${namespace}" ]; then
+      kubectl -n "${namespace}" get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 || true
+    else
+      kubectl get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 || true
+    fi
+  done < <(kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.group}{"\t"}{.kind}{"\t"}{.namespace}{"\t"}{.name}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}' 2>/dev/null || true)
+}
+
 diagnose() {
-  local app c pod ready cluster primary user pass
+  local app c pod ready cluster primary user pass focus_app="${1:-}" probe_image phase
   DIAGNOSED=1
+  if [ -n "${focus_app}" ]; then
+    diagnose_application "${focus_app}"
+  fi
   for c in "${APP_COMPONENTS[@]}"; do
     app="${c}-${APP_SUFFIX}"
-    echo "── diagnose: Application/${app}"
-    kubectl get application "${app}" -n argocd -o yaml 2>/dev/null | tee "${STATE_DIR}/${app}-diagnose.yaml" || true
-    echo "── diagnose: ${app} status.conditions"
-    kubectl get application "${app}" -n argocd -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null || true
-    echo "── diagnose: ${app} operationState"
-    kubectl get application "${app}" -n argocd -o jsonpath='{.status.operationState.phase}{" — "}{.status.operationState.message}{"\n"}' 2>/dev/null || true
-    echo "── diagnose: ${app} managed resources (status.resources)"
-    kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.kind}/{.namespace}/{.name} {.status}{"\n"}{end}' 2>/dev/null || true
-    echo "── diagnose: ${app} syncResult resources"
-    kubectl get application "${app}" -n argocd -o jsonpath='{range .status.operationState.syncResult.resources[*]}{.kind}/{.namespace}/{.name} {.status} {.message}{"\n"}{end}' 2>/dev/null || true
+    [ "${app}" = "${focus_app}" ] && continue
+    diagnose_application "${app}"
   done
   echo "── diagnose: ApplicationSet/${APPSET_NAME}"
   kubectl get applicationset "${APPSET_NAME}" -n argocd -o yaml 2>/dev/null | tee "${STATE_DIR}/${APPSET_NAME}-diagnose.yaml" || true
@@ -295,6 +316,60 @@ diagnose() {
         echo "--- logs job/${job} --all-containers --tail=200"
         kubectl -n "${ZITADEL_NS:-zitadel}" logs "job/${job}" --all-containers --tail=200 2>&1 || true
       done
+      echo "--- zitadel namespace labels"
+      kubectl get namespace "${ZITADEL_NS:-zitadel}" -o jsonpath='{range $k,$v := .metadata.labels}{$k}{"="}{$v}{"\n"}{end}' 2>&1 || true
+      echo "--- cnpg-data-ingress NetworkPolicy"
+      kubectl -n data get networkpolicy cnpg-data-ingress -o yaml 2>&1 || true
+      echo "--- zitadel-db-rw Service and EndpointSlices"
+      kubectl -n data get service zitadel-db-rw -o yaml 2>&1 || true
+      kubectl -n data get endpointslice -l kubernetes.io/service-name=zitadel-db-rw -o yaml 2>&1 || true
+      echo "--- zitadel-db pods"
+      kubectl -n data get pods -l cnpg.io/cluster=zitadel-db -o wide 2>&1 || true
+      probe_image="$(kubectl -n data get job role-bootstrap-zitadel-db-local \
+        -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
+      if [ -z "${probe_image}" ]; then
+        probe_image="$(kubectl -n data get job role-bootstrap-postgres-app-local \
+          -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
+      fi
+      if [ -n "${probe_image}" ]; then
+        kubectl -n "${ZITADEL_NS:-zitadel}" delete pod zitadel-db-probe --ignore-not-found >/dev/null 2>&1 || true
+        cat <<EOF | kubectl -n "${ZITADEL_NS:-zitadel}" apply -f - >/dev/null 2>&1 || true
+apiVersion: v1
+kind: Pod
+metadata:
+  name: zitadel-db-probe
+spec:
+  restartPolicy: Never
+  containers:
+    - name: psql
+      image: "${probe_image}"
+      env:
+        - name: DSN
+          valueFrom:
+            secretKeyRef:
+              name: zitadel-db-credentials
+              key: dsn
+      command:
+        - /bin/sh
+        - -c
+      args:
+        - psql "\$DSN" -tAc 'select 1'
+EOF
+        for _ in $(seq 1 30); do
+          phase="$(kubectl -n "${ZITADEL_NS:-zitadel}" get pod zitadel-db-probe \
+            -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+          case "${phase}" in
+            Succeeded | Failed) break ;;
+          esac
+          sleep 2
+        done
+        echo "--- zitadel db probe phase"
+        kubectl -n "${ZITADEL_NS:-zitadel}" get pod zitadel-db-probe \
+          -o jsonpath='{.status.phase}{"\n"}' 2>&1 || true
+        echo "--- zitadel db probe logs"
+        kubectl -n "${ZITADEL_NS:-zitadel}" logs pod/zitadel-db-probe --tail=50 2>&1 || true
+        kubectl -n "${ZITADEL_NS:-zitadel}" delete pod zitadel-db-probe --ignore-not-found >/dev/null 2>&1 || true
+      fi
       echo "--- zitadel namespace events (tail 100)"
       kubectl -n "${ZITADEL_NS:-zitadel}" get events --sort-by=.lastTimestamp 2>&1 | tail -n 100 || true
     } | tee "${STATE_DIR}/zitadel-diagnose.txt" || true
@@ -362,7 +437,7 @@ wait_for_synced() {
   deadline=$(( $(date +%s) + TIMEOUT ))
   while : ; do
     now="$(date +%s)"
-    [ "${now}" -lt "${deadline}" ] || { echo "FAIL: Application/${app} did not become Synced within ${TIMEOUT}s" >&2; diagnose; exit 1; }
+    [ "${now}" -lt "${deadline}" ] || { echo "FAIL: Application/${app} did not become Synced within ${TIMEOUT}s" >&2; diagnose "${app}"; exit 1; }
 
     sync_health=""
     if output="$(kubectl get application "${app}" -n argocd --no-headers \
@@ -377,7 +452,7 @@ wait_for_synced() {
 
     status="$(printf '%s\n' "${sync_health}" | awk '{print $1}')"
     if [ "${status}" = "Missing" ]; then
-      echo "FAIL: Application/${app} sync Missing (source not found)" >&2; diagnose; exit 1
+      echo "FAIL: Application/${app} sync Missing (source not found)" >&2; diagnose "${app}"; exit 1
     fi
     if [ "${status}" = "Synced" ]; then
       echo "[OK] Application/${app} is Synced (health: $(printf '%s\n' "${sync_health}" | awk '{print $2}'))"
@@ -392,12 +467,12 @@ wait_for_synced() {
 # Degraded while CRDs establish, argoproj/argo-cd#26346) — the gate is the
 # deadline.
 wait_for_healthy() {
-  local app="$1" c="${2:-}" degraded_announced=0 deadline now output health status health_status
+  local app="$1" degraded_announced=0 deadline now output health status health_status
   echo "── wait for Application/${app} Synced/Healthy (timeout ${TIMEOUT}s)"
   deadline=$(( $(date +%s) + TIMEOUT ))
   while : ; do
     now="$(date +%s)"
-    [ "${now}" -lt "${deadline}" ] || { echo "FAIL: Application/${app} did not converge to Healthy within ${TIMEOUT}s" >&2; [ -n "${c}" ] && diagnose; exit 1; }
+    [ "${now}" -lt "${deadline}" ] || { echo "FAIL: Application/${app} did not converge to Healthy within ${TIMEOUT}s" >&2; diagnose "${app}"; exit 1; }
 
     health=""
     if output="$(kubectl get application "${app}" -n argocd --no-headers \
@@ -407,7 +482,7 @@ wait_for_healthy() {
     [ -n "${health}" ] || { sleep "${POLL}"; continue; }
     status="$(printf '%s\n' "${health}" | awk '{print $1}')"
     health_status="$(printf '%s\n' "${health}" | awk '{print $2}')"
-    [ "${status}" = "Missing" ] && { echo "FAIL: Application/${app} sync Missing" >&2; [ -n "${c}" ] && diagnose; exit 1; }
+    [ "${status}" = "Missing" ] && { echo "FAIL: Application/${app} sync Missing" >&2; diagnose "${app}"; exit 1; }
     case "${status}/${health_status}" in
       Synced/Healthy) echo "[OK] Application/${app} is Synced/Healthy"; return 0 ;;
       Synced/Degraded)
@@ -467,7 +542,7 @@ echo "── vault smoke (bootstrap prerequisite for the health gate): make smok
 make smoke COMPONENT=vault
 
 for c in "${CATALOG[@]}"; do
-  wait_for_healthy "${c}-${APP_SUFFIX}" "$c"
+  wait_for_healthy "${c}-${APP_SUFFIX}"
 done
 echo "[OK] full platform converged on the EKS substrate"
 
@@ -476,7 +551,7 @@ for c in "${APP_COMPONENTS[@]}"; do
   [ "$c" = "vault" ] && continue
   echo "── run smoke: make smoke COMPONENT=${c}"
   if ! make smoke COMPONENT="${c}"; then
-    diagnose
+    diagnose "${c}-${APP_SUFFIX}"
     exit 1
   fi
 done
