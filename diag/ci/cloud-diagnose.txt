@@ -1,6 +1,0 @@
-NAME            TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE   SELECTOR
-service/floci   ClusterIP   10.100.209.152   <none>        4566/TCP   20m   <none>
-
-NAME                                   ADDRESSTYPE   PORTS   ENDPOINTS    AGE
-endpointslice.discovery.k8s.io/floci   IPv4          4566    172.18.0.2   20m
-No resources found in cloud-smoke namespace.

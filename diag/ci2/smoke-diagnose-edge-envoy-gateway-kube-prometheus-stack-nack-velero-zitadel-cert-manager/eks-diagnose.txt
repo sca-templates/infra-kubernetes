@@ -1,3 +1,0 @@
-NAME                               STATUS   ROLES           AGE   VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE           KERNEL-VERSION     CONTAINER-RUNTIME
-i-f59d8b4c934c33bba.ec2.internal   Ready    control-plane   29m   v1.34.1+k3s1   172.17.0.3    <none>        K3s v1.34.1+k3s1   7.0.0-1024-azure   containerd://2.1.4-k3s2
-No resources found in eks-smoke namespace.

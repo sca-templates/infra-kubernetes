@@ -50,6 +50,7 @@ kind-export-*/
 ### Rendered / debugging artifacts ###
 .generated/
 .git-local/
+diag/
 *.tgz
 
 ### Logs (whole directory) ###

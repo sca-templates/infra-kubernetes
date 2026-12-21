@@ -1,2 +1,0 @@
-error: unknown shorthand flag: 'A' in -A
-See 'kubectl logs --help' for usage.

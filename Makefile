@@ -169,7 +169,7 @@ cni-status: ## Report bootstrap-managed CNI DaemonSets, WireGuard config and nod
 
 .PHONY: smoke
 smoke: ## Smoke a deployed component: make smoke COMPONENT=cert-manager
-	@[ -n "$(COMPONENT)" ] || { echo 'Usage: make smoke COMPONENT=<component> (cni, cert-manager, vault, external-secrets, cloudnative-pg, plugin-barman-cloud, redis-operator, envoy-gateway, postgres-app, redis, nack, nats, zitadel, kube-prometheus-stack, loki, tempo, alloy, velero, cloud, eks)'; exit 1; }
+	@[ -n "$(COMPONENT)" ] || { echo 'Usage: make smoke COMPONENT=<component> (cni, cert-manager, vault, external-secrets, cloudnative-pg, plugin-barman-cloud, redis-operator, envoy-gateway, edge, postgres-app, redis, nack, nats, zitadel, kube-prometheus-stack, loki, tempo, alloy, velero, cloud, eks)'; exit 1; }
 	bootstrap/smoke-target.sh "$(COMPONENT)"
 
 ##@ Local Git serve
