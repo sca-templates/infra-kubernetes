@@ -17,7 +17,8 @@ HOST="${EDGE_SMOKE_HOST:-envoy.local}"
 ROUTE_PATH="${EDGE_SMOKE_PATH:-/demo}"
 EXPECT_BODY="${EDGE_SMOKE_BODY:-envoy ok}"
 PROXY_NAMESPACE="${EDGE_PROXY_NS:-envoy-gateway-system}"
-PROXY_SVC="${EDGE_PROXY_SVC:-envoy-edge-sca-edge}"
+PROXY_SVC="${EDGE_PROXY_SVC:-}"
+PROXY_GATEWAY_NAME="${EDGE_PROXY_GATEWAY_NAME:-sca-edge}"
 
 pf_pid=""
 ca_file=""
@@ -55,8 +56,18 @@ for cert in $(kubectl -n "$EDGE_NS" get certificate -o jsonpath='{.items[*].meta
   kubectl wait --for=condition=Ready "certificate/${cert}" -n "$EDGE_NS" --timeout="$TIMEOUT" >/dev/null 2>&1 || { echo "FAIL: Certificate ${cert} not Ready" >&2; exit 1; }
 done
 
+if [ -z "$PROXY_SVC" ]; then
+  PROXY_SVC="$(kubectl -n "$PROXY_NAMESPACE" get svc \
+    -l "gateway.envoyproxy.io/owning-gateway-namespace=${EDGE_NS},gateway.envoyproxy.io/owning-gateway-name=${PROXY_GATEWAY_NAME}" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+fi
+[ -n "$PROXY_SVC" ] || {
+  echo "FAIL: no Envoy proxy Service for ${EDGE_NS}/${PROXY_GATEWAY_NAME} in ${PROXY_NAMESPACE}" >&2
+  kubectl -n "$PROXY_NAMESPACE" get svc >&2 || true
+  exit 1
+}
+
 echo "── smoke(envoy-gateway): demo route over TLS through ${PROXY_NAMESPACE}/${PROXY_SVC}"
-kubectl -n "$PROXY_NAMESPACE" get svc "$PROXY_SVC" --no-headers >/dev/null
 
 ca_file="$(mktemp)"
 kubectl -n "$EDGE_NS" get secret envoy-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \

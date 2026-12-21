@@ -13,7 +13,9 @@ set -euo pipefail
 
 NAMESPACE="${ZITADEL_NS:-zitadel}"
 PROXY_NAMESPACE="${ZITADEL_PROXY_NS:-envoy-gateway-system}"
-PROXY_SVC="${ZITADEL_PROXY_SVC:-envoy-edge-sca-edge}"
+PROXY_SVC="${ZITADEL_PROXY_SVC:-}"
+PROXY_GATEWAY_NS="${ZITADEL_PROXY_GATEWAY_NS:-edge}"
+PROXY_GATEWAY_NAME="${ZITADEL_PROXY_GATEWAY_NAME:-sca-edge}"
 HOST="${ZITADEL_SMOKE_HOST:-zitadel.local}"
 EXPECTED_ISSUER="${ZITADEL_EXPECTED_ISSUER:-https://${HOST}}"
 LOCAL_PORT="${ZITADEL_SMOKE_PORT:-19443}"
@@ -106,6 +108,17 @@ echo "── smoke(zitadel): Deployments ${NAMESPACE}/zitadel and ${NAMESPACE}/z
 kubectl -n "$NAMESPACE" rollout status deployment/zitadel --timeout="$TIMEOUT" >/dev/null
 kubectl -n "$NAMESPACE" rollout status deployment/zitadel-login --timeout="$TIMEOUT" >/dev/null
 echo "  zitadel + zitadel-login Ready"
+
+if [ -z "$PROXY_SVC" ]; then
+  PROXY_SVC="$(kubectl -n "$PROXY_NAMESPACE" get svc \
+    -l "gateway.envoyproxy.io/owning-gateway-namespace=${PROXY_GATEWAY_NS},gateway.envoyproxy.io/owning-gateway-name=${PROXY_GATEWAY_NAME}" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+fi
+[ -n "$PROXY_SVC" ] || {
+  echo "FAIL: no Envoy proxy Service for ${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME} in ${PROXY_NAMESPACE}" >&2
+  kubectl -n "$PROXY_NAMESPACE" get svc >&2 || true
+  exit 1
+}
 
 echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
 kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &

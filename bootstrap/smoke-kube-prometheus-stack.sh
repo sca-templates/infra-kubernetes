@@ -4,7 +4,9 @@ set -euo pipefail
 NAMESPACE="${KPS_NS:-observability}"
 APP="${KPS_APP:-kube-prometheus-stack-local}"
 PROXY_NAMESPACE="${KPS_PROXY_NS:-envoy-gateway-system}"
-PROXY_SVC="${KPS_PROXY_SVC:-envoy-edge-sca-edge}"
+PROXY_SVC="${KPS_PROXY_SVC:-}"
+PROXY_GATEWAY_NS="${KPS_PROXY_GATEWAY_NS:-edge}"
+PROXY_GATEWAY_NAME="${KPS_PROXY_GATEWAY_NAME:-sca-edge}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
 POLL="${SMOKE_POLL:-5}"
 PROM_PORT="${KPS_SMOKE_PROM_PORT:-19090}"
@@ -141,6 +143,16 @@ for job in node-exporter kube-state-metrics; do
   printf '%s' "$result" | grep -q '"result":\[{' || fail "no up target for job=${job}"
   echo "  job=${job} up"
 done
+
+if [ -z "$PROXY_SVC" ]; then
+  PROXY_SVC="$(kubectl -n "$PROXY_NAMESPACE" get svc \
+    -l "gateway.envoyproxy.io/owning-gateway-namespace=${PROXY_GATEWAY_NS},gateway.envoyproxy.io/owning-gateway-name=${PROXY_GATEWAY_NAME}" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+fi
+if [ -z "$PROXY_SVC" ]; then
+  kubectl -n "$PROXY_NAMESPACE" get svc >&2 || true
+  fail "no Envoy proxy Service for ${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME} in ${PROXY_NAMESPACE}"
+fi
 
 echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
 kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
