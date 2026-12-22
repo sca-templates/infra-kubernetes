@@ -121,11 +121,12 @@ fi
 }
 
 echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
-kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
-pf_pid=$!
 for _ in $(seq 1 60); do
+  if [ -z "${pf_pid:-}" ] || ! kill -0 "$pf_pid" 2>/dev/null; then
+    kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
+    pf_pid=$!
+  fi
   if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$pf_pid" 2>/dev/null || { echo "FAIL: port-forward to proxy service died" >&2; exit 1; }
   sleep 1
 done
 

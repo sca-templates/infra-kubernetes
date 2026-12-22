@@ -128,11 +128,12 @@ check_ingress grafana "$GRAFANA_HOST" grafana-tls kube-prometheus-stack-grafana 
 check_ingress alertmanager "$ALERTMANAGER_HOST" alertmanager-tls kube-prometheus-stack-alertmanager 9093
 
 echo "── smoke(kube-prometheus-stack): port-forward ${NAMESPACE}/prometheus ${PROM_PORT}:9090"
-kubectl -n "$NAMESPACE" port-forward service/kube-prometheus-stack-prometheus "${PROM_PORT}:9090" >/dev/null 2>&1 &
-prom_pid=$!
 for _ in $(seq 1 60); do
+  if [ -z "${prom_pid:-}" ] || ! kill -0 "$prom_pid" 2>/dev/null; then
+    kubectl -n "$NAMESPACE" port-forward service/kube-prometheus-stack-prometheus "${PROM_PORT}:9090" >/dev/null 2>&1 &
+    prom_pid=$!
+  fi
   if curl -fsS -o /dev/null "http://127.0.0.1:${PROM_PORT}/-/ready" 2>/dev/null; then break; fi
-  kill -0 "$prom_pid" 2>/dev/null || fail "port-forward to prometheus died"
   sleep 1
 done
 
@@ -155,11 +156,12 @@ if [ -z "$PROXY_SVC" ]; then
 fi
 
 echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
-kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
-edge_pid=$!
 for _ in $(seq 1 60); do
+  if [ -z "${edge_pid:-}" ] || ! kill -0 "$edge_pid" 2>/dev/null; then
+    kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
+    edge_pid=$!
+  fi
   if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$edge_pid" 2>/dev/null || fail "port-forward to proxy service died"
   sleep 1
 done
 

@@ -84,14 +84,28 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 
+dump_demo_diag() {
+  echo "── diagnose: edge demo route failure" >&2
+  kubectl -n "$EDGE_NS" get gateway,httproute,httproutefilter -o wide >&2 || true
+  kubectl -n "$EDGE_NS" get gateway sca-edge -o yaml >&2 || true
+  kubectl -n "$EDGE_NS" get httproute envoy-demo,http-to-https-redirect -o yaml >&2 || true
+  kubectl -n "$EDGE_NS" get httproutefilter envoy-demo-direct-response -o yaml >&2 || true
+  kubectl -n "$PROXY_NAMESPACE" get svc,endpointslice,pods -o wide >&2 || true
+  curl -skS -o /tmp/edge-demo-body.txt -w "http_code=%{http_code}\n" \
+    --cacert "$ca_file" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1" \
+    "https://${HOST}:${LOCAL_PORT}${ROUTE_PATH}" >&2 || true
+  echo "  body:" >&2
+  sed -n '1,20p' /tmp/edge-demo-body.txt >&2 || true
+}
+
 body=""
 for attempt in $(seq 1 60); do
   if body="$(curl -fsS --cacert "$ca_file" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1" \
       "https://${HOST}:${LOCAL_PORT}${ROUTE_PATH}" 2>/dev/null)"; then break; fi
-  [ "$attempt" -eq 60 ] && { echo "FAIL: demo route did not serve ${HOST}${ROUTE_PATH} over TLS" >&2; exit 1; }
+  [ "$attempt" -eq 60 ] && { dump_demo_diag; echo "FAIL: demo route did not serve ${HOST}${ROUTE_PATH} over TLS" >&2; exit 1; }
   sleep 2
 done
-echo "$body" | grep -qF "$EXPECT_BODY" || { echo "FAIL: demo body does not contain '${EXPECT_BODY}'" >&2; exit 1; }
+echo "$body" | grep -qF "$EXPECT_BODY" || { dump_demo_diag; echo "FAIL: demo body does not contain '${EXPECT_BODY}'" >&2; exit 1; }
 echo "  HTTPS 200 body contains '${EXPECT_BODY}'"
 
 echo "[OK] smoke(envoy-gateway): GatewayClass, TLS certificates and demo route over TLS verified"
