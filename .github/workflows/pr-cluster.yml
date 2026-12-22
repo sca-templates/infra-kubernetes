@@ -57,6 +57,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
 
       # GitHub-hosted runners ship a ~72 GiB `/` with only ~7 GiB free. The full
       # platform (catalog images + PVCs + the k3s node's containerd) crosses
