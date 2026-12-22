@@ -120,6 +120,8 @@ fi
 STATE_DIR=".generated"
 TIMEOUT="${SMOKE_TIMEOUT:-900}"
 POLL="${SMOKE_POLL:-10}"
+TEARDOWN_TIMEOUT="${SMOKE_TEARDOWN_TIMEOUT:-300}"
+DIAGNOSE_TIMEOUT="${SMOKE_DIAGNOSE_TIMEOUT:-300}"
 APP_SUFFIX="local"
 APPSET_NAME="platform-local"
 MESSAGING_APPSET_NAME="messaging-local"
@@ -171,7 +173,9 @@ cleanup() {
     echo "── smoke-ci: keeping the EKS substrate (--keep) — remove with: make eks-down"
   elif [ "${BOOT_CLUSTER}" = "1" ]; then
     echo "── smoke-ci: tearing down the EKS substrate"
-    make eks-down 2>/dev/null || true
+    if ! timeout "${TEARDOWN_TIMEOUT}" make eks-down 2>/dev/null; then
+      echo "WARN: EKS substrate teardown timed out or failed after ${TEARDOWN_TIMEOUT}s" >&2
+    fi
   else
     echo "── smoke-ci: --no-cluster, leaving the cluster untouched"
   fi
@@ -206,9 +210,8 @@ diagnose_application() {
   done < <(kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.group}{"\t"}{.kind}{"\t"}{.namespace}{"\t"}{.name}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}' 2>/dev/null || true)
 }
 
-diagnose() {
+diagnose_inner() {
   local app c pod ready cluster primary user pass focus_app="${1:-}" probe_image phase
-  DIAGNOSED=1
   if [ -n "${focus_app}" ]; then
     diagnose_application "${focus_app}"
   fi
@@ -376,11 +379,16 @@ EOF
   fi
 }
 
+diagnose() {
+  DIAGNOSED=1
+  timeout "${DIAGNOSE_TIMEOUT}" diagnose_inner "$@" || echo "WARN: diagnostics timed out after ${DIAGNOSE_TIMEOUT}s" >&2
+}
+
 diagnose_on_error() {
   local status=$?
   if [ "${DIAGNOSED}" = "0" ]; then
     echo "── smoke-ci: failure detected (status ${status}); collecting diagnostics"
-    diagnose || true
+    diagnose
   fi
   exit "${status}"
 }

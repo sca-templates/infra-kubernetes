@@ -324,4 +324,4 @@ jobs:
       # cancellation, when the trap may not run.
       - name: Teardown EKS substrate
         if: always() && steps.resolve.outputs.components != ''
-        run: make eks-down 2>/dev/null || true
+        run: timeout 300 make eks-down 2>/dev/null || true
