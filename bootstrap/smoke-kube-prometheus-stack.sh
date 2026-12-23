@@ -204,13 +204,13 @@ dump_edge_diag() {
 
 grafana_ca="$(mktemp)"
 grafana_verify=(-k)
-if kubectl -n "$NAMESPACE" get secret grafana-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+if kubectl -n "$PROXY_GATEWAY_NS" get secret grafana-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
     | base64 --decode > "$grafana_ca" 2>/dev/null && [ -s "$grafana_ca" ]; then
   grafana_verify=(--cacert "$grafana_ca")
 fi
 alertmanager_ca="$(mktemp)"
 alertmanager_verify=(-k)
-if kubectl -n "$NAMESPACE" get secret alertmanager-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+if kubectl -n "$PROXY_GATEWAY_NS" get secret alertmanager-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
     | base64 --decode > "$alertmanager_ca" 2>/dev/null && [ -s "$alertmanager_ca" ]; then
   alertmanager_verify=(--cacert "$alertmanager_ca")
 fi

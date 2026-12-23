@@ -139,7 +139,7 @@ ensure_port_forward
 
 ca_file="$(mktemp)"
 verify=(-k)
-if kubectl -n "$NAMESPACE" get secret "$TLS_SECRET" -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+if kubectl -n "$PROXY_GATEWAY_NS" get secret zitadel-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
     | base64 --decode > "$ca_file" 2>/dev/null && [ -s "$ca_file" ]; then
   verify=(--cacert "$ca_file")
 else
