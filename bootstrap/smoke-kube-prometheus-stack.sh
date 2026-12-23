@@ -26,6 +26,11 @@ prom_pid=""
 edge_pid=""
 grafana_ca=""
 alertmanager_ca=""
+prom_pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/kps-prometheus-portforward.log"
+edge_pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/kps-edge-portforward.log"
+mkdir -p "$(dirname "$prom_pf_log")"
+: > "$prom_pf_log"
+: > "$edge_pf_log"
 
 cleanup() {
   if [ -n "$prom_pid" ]; then
@@ -44,6 +49,26 @@ trap cleanup EXIT
 fail() {
   echo "FAIL: $*" >&2
   exit 1
+}
+
+ensure_prom_port_forward() {
+  if [ -n "${prom_pid:-}" ] && kill -0 "$prom_pid" 2>/dev/null; then return 0; fi
+  if [ -n "${prom_pid:-}" ]; then
+    echo "  WARN: port-forward to prometheus died; stderr tail:" >&2
+    tail -n 10 "$prom_pf_log" >&2 2>/dev/null || true
+  fi
+  kubectl -n "$NAMESPACE" port-forward service/kube-prometheus-stack-prometheus "${PROM_PORT}:9090" >>"$prom_pf_log" 2>&1 &
+  prom_pid=$!
+}
+
+ensure_edge_port_forward() {
+  if [ -n "${edge_pid:-}" ] && kill -0 "$edge_pid" 2>/dev/null; then return 0; fi
+  if [ -n "${edge_pid:-}" ]; then
+    echo "  WARN: port-forward to ${PROXY_NAMESPACE}/${PROXY_SVC} died; stderr tail:" >&2
+    tail -n 10 "$edge_pf_log" >&2 2>/dev/null || true
+  fi
+  kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >>"$edge_pf_log" 2>&1 &
+  edge_pid=$!
 }
 
 wait_app() {
@@ -129,10 +154,7 @@ check_ingress alertmanager "$ALERTMANAGER_HOST" alertmanager-tls kube-prometheus
 
 echo "── smoke(kube-prometheus-stack): port-forward ${NAMESPACE}/prometheus ${PROM_PORT}:9090"
 for _ in $(seq 1 60); do
-  if [ -z "${prom_pid:-}" ] || ! kill -0 "$prom_pid" 2>/dev/null; then
-    kubectl -n "$NAMESPACE" port-forward service/kube-prometheus-stack-prometheus "${PROM_PORT}:9090" >/dev/null 2>&1 &
-    prom_pid=$!
-  fi
+  ensure_prom_port_forward
   if curl -fsS -o /dev/null "http://127.0.0.1:${PROM_PORT}/-/ready" 2>/dev/null; then break; fi
   sleep 1
 done
@@ -157,10 +179,7 @@ fi
 
 echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
 for _ in $(seq 1 60); do
-  if [ -z "${edge_pid:-}" ] || ! kill -0 "$edge_pid" 2>/dev/null; then
-    kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >/dev/null 2>&1 &
-    edge_pid=$!
-  fi
+  ensure_edge_port_forward
   if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
   sleep 1
 done
@@ -185,9 +204,10 @@ alertmanager_curl=(-fsS "${alertmanager_verify[@]}" --resolve "${ALERTMANAGER_HO
 echo "── smoke(kube-prometheus-stack): Grafana API via https://${GRAFANA_HOST}"
 health=""
 for attempt in $(seq 1 60); do
+  ensure_edge_port_forward
   if health="$(curl "${grafana_curl[@]}" -u "$basic" \
       "https://${GRAFANA_HOST}:${EDGE_PORT}/api/health" 2>/dev/null)"; then break; fi
-  [ "$attempt" -eq 60 ] && fail "Grafana /api/health did not become reachable within 120s"
+  [ "$attempt" -eq 60 ] && { tail -n 30 "$edge_pf_log" >&2 || true; fail "Grafana /api/health did not become reachable within 120s"; }
   sleep 2
 done
 printf '%s' "$health" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"' || fail "Grafana /api/health did not report database=ok"
@@ -197,9 +217,10 @@ curl "${grafana_curl[@]}" -u "$basic" -o /dev/null \
 echo "── smoke(kube-prometheus-stack): Alertmanager config via https://${ALERTMANAGER_HOST}"
 status=""
 for attempt in $(seq 1 60); do
+  ensure_edge_port_forward
   if status="$(curl "${alertmanager_curl[@]}" \
       "https://${ALERTMANAGER_HOST}:${EDGE_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
-  [ "$attempt" -eq 60 ] && fail "Alertmanager /api/v2/status did not become reachable within 120s"
+  [ "$attempt" -eq 60 ] && { tail -n 30 "$edge_pf_log" >&2 || true; fail "Alertmanager /api/v2/status did not become reachable within 120s"; }
   sleep 2
 done
 printf '%s' "$status" | grep -q 'noop' || fail "Alertmanager config has no noop receiver"

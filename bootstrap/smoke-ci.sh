@@ -381,7 +381,10 @@ EOF
 
 diagnose() {
   DIAGNOSED=1
-  timeout "${DIAGNOSE_TIMEOUT}" diagnose_inner "$@" || echo "WARN: diagnostics timed out after ${DIAGNOSE_TIMEOUT}s" >&2
+  export -f diagnose_inner diagnose_application
+  if ! timeout "${DIAGNOSE_TIMEOUT}" bash -c 'diagnose_inner "$@"' _ "$@"; then
+    echo "WARN: diagnostics timed out or failed after ${DIAGNOSE_TIMEOUT}s" >&2
+  fi
 }
 
 diagnose_on_error() {

@@ -24,6 +24,10 @@ TLS_SECRET="${ZITADEL_TLS_SECRET:-zitadel-tls}"
 
 pf_pid=""
 ca_file=""
+pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/zitadel-portforward.log"
+mkdir -p "$(dirname "$pf_log")"
+: > "$pf_log"
+
 cleanup() {
   if [ -n "$pf_pid" ]; then
     kill "$pf_pid" 2>/dev/null || true
@@ -34,6 +38,16 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+ensure_port_forward() {
+  if [ -n "${pf_pid:-}" ] && kill -0 "$pf_pid" 2>/dev/null; then return 0; fi
+  if [ -n "${pf_pid:-}" ]; then
+    echo "  WARN: port-forward to ${PROXY_NAMESPACE}/${PROXY_SVC} died; stderr tail:" >&2
+    tail -n 10 "$pf_log" >&2 2>/dev/null || true
+  fi
+  kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >>"$pf_log" 2>&1 &
+  pf_pid=$!
+}
 
 wait_externalsecret() {
   local name="$1" reason=""
@@ -122,10 +136,7 @@ fi
 
 echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
 for _ in $(seq 1 60); do
-  if [ -z "${pf_pid:-}" ] || ! kill -0 "$pf_pid" 2>/dev/null; then
-    kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
-    pf_pid=$!
-  fi
+  ensure_port_forward
   if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
   sleep 1
 done
@@ -144,6 +155,7 @@ base_url="https://${HOST}:${LOCAL_PORT}"
 echo "── smoke(zitadel): wait for edge to serve ${HOST} with secret/${TLS_SECRET}"
 discovery=""
 for attempt in $(seq 1 60); do
+  ensure_port_forward
   if discovery="$(curl "${curl_common[@]}" "${base_url}/.well-known/openid-configuration" 2>/dev/null)" \
       && curl "${curl_common[@]}" -o /dev/null "${base_url}/ui/v2/login/ready" 2>/dev/null; then
     break
@@ -151,6 +163,8 @@ for attempt in $(seq 1 60); do
   if [ "$attempt" -eq 60 ]; then
     echo "FAIL: edge did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
     curl "${curl_common[@]}" -o /dev/null "${base_url}/.well-known/openid-configuration" >&2 || true
+    echo "── diagnose: port-forward stderr log" >&2
+    tail -n 30 "$pf_log" >&2 || true
     kubectl -n "$PROXY_NAMESPACE" get pods -o wide >&2 2>/dev/null || true
     exit 1
   fi

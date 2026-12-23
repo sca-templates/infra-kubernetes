@@ -22,6 +22,10 @@ PROXY_GATEWAY_NAME="${EDGE_PROXY_GATEWAY_NAME:-sca-edge}"
 
 pf_pid=""
 ca_file=""
+pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/edge-portforward.log"
+mkdir -p "$(dirname "$pf_log")"
+: > "$pf_log"
+
 cleanup() {
   if [ -n "$pf_pid" ]; then
     kill "$pf_pid" 2>/dev/null || true
@@ -30,6 +34,16 @@ cleanup() {
   [ -n "$ca_file" ] && rm -f "$ca_file" 2>/dev/null || true
 }
 trap cleanup EXIT
+
+ensure_port_forward() {
+  if [ -n "${pf_pid:-}" ] && kill -0 "$pf_pid" 2>/dev/null; then return 0; fi
+  if [ -n "${pf_pid:-}" ]; then
+    echo "  WARN: port-forward to ${PROXY_NAMESPACE}/${PROXY_SVC} died; stderr tail:" >&2
+    tail -n 10 "$pf_log" >&2 2>/dev/null || true
+  fi
+  kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >>"$pf_log" 2>&1 &
+  pf_pid=$!
+}
 
 echo "── smoke(envoy-gateway): namespace ${EG_NS} present"
 kubectl get namespace "$EG_NS" --no-headers >/dev/null
@@ -76,10 +90,7 @@ kubectl -n "$EDGE_NS" get secret envoy-edge-tls -o jsonpath='{.data.ca\.crt}' 2>
 
 echo "  port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
 for _ in $(seq 1 30); do
-  if [ -z "${pf_pid:-}" ] || ! kill -0 "$pf_pid" 2>/dev/null; then
-    kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
-    pf_pid=$!
-  fi
+  ensure_port_forward
   if curl -ksS -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
   sleep 1
 done
@@ -88,18 +99,23 @@ dump_demo_diag() {
   echo "── diagnose: edge demo route failure" >&2
   kubectl -n "$EDGE_NS" get gateway,httproute,httproutefilter -o wide >&2 || true
   kubectl -n "$EDGE_NS" get gateway sca-edge -o yaml >&2 || true
-  kubectl -n "$EDGE_NS" get httproute envoy-demo,http-to-https-redirect -o yaml >&2 || true
+  for route in envoy-demo http-to-https-redirect; do
+    kubectl -n "$EDGE_NS" get httproute "$route" -o yaml >&2 || true
+  done
   kubectl -n "$EDGE_NS" get httproutefilter envoy-demo-direct-response -o yaml >&2 || true
   kubectl -n "$PROXY_NAMESPACE" get svc,endpointslice,pods -o wide >&2 || true
-  curl -skS -o /tmp/edge-demo-body.txt -w "http_code=%{http_code}\n" \
+  echo "── diagnose: port-forward stderr log" >&2
+  tail -n 30 "$pf_log" >&2 || true
+  curl -skS -o "${SMOKE_DIAGNOSE_DIR:-.generated}/edge-demo-body.txt" -w "http_code=%{http_code}\n" \
     --cacert "$ca_file" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1" \
     "https://${HOST}:${LOCAL_PORT}${ROUTE_PATH}" >&2 || true
   echo "  body:" >&2
-  sed -n '1,20p' /tmp/edge-demo-body.txt >&2 || true
+  sed -n '1,20p' "${SMOKE_DIAGNOSE_DIR:-.generated}/edge-demo-body.txt" >&2 2>/dev/null || true
 }
 
 body=""
 for attempt in $(seq 1 60); do
+  ensure_port_forward
   if body="$(curl -fsS --cacert "$ca_file" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1" \
       "https://${HOST}:${LOCAL_PORT}${ROUTE_PATH}" 2>/dev/null)"; then break; fi
   [ "$attempt" -eq 60 ] && { dump_demo_diag; echo "FAIL: demo route did not serve ${HOST}${ROUTE_PATH} over TLS" >&2; exit 1; }
