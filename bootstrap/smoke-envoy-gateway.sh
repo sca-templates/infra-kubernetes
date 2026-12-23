@@ -89,11 +89,7 @@ kubectl -n "$EDGE_NS" get secret envoy-edge-tls -o jsonpath='{.data.ca\.crt}' 2>
 [ -s "$ca_file" ] || { echo "FAIL: secret/${EDGE_NS}/envoy-edge-tls has no ca.crt" >&2; exit 1; }
 
 echo "  port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
-for _ in $(seq 1 30); do
-  ensure_port_forward
-  if curl -ksS -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-  sleep 1
-done
+ensure_port_forward
 
 dump_demo_diag() {
   echo "── diagnose: edge demo route failure" >&2

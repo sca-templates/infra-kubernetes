@@ -178,11 +178,29 @@ if [ -z "$PROXY_SVC" ]; then
 fi
 
 echo "── smoke(kube-prometheus-stack): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${EDGE_PORT}:443"
-for _ in $(seq 1 60); do
-  ensure_edge_port_forward
-  if curl -ks -o /dev/null "https://127.0.0.1:${EDGE_PORT}/" 2>/dev/null; then break; fi
-  sleep 1
-done
+ensure_edge_port_forward
+
+dump_edge_diag() {
+  local label="$1" host="$2" path="$3"
+  shift 3
+  echo "── diagnose: ${label} via sca-edge" >&2
+  kubectl -n "$PROXY_GATEWAY_NS" get gateway "$PROXY_GATEWAY_NAME" -o yaml >&2 || true
+  kubectl -n "$NAMESPACE" get httproute -o wide >&2 || true
+  for route in grafana alertmanager; do
+    kubectl -n "$NAMESPACE" get httproute "$route" -o yaml >&2 || true
+  done
+  for svc in kube-prometheus-stack-grafana kube-prometheus-stack-alertmanager; do
+    kubectl -n "$NAMESPACE" get svc "$svc" -o wide >&2 || true
+  done
+  kubectl -n "$PROXY_NAMESPACE" get pods -o wide >&2 || true
+  echo "── diagnose: port-forward stderr log" >&2
+  tail -n 30 "$edge_pf_log" >&2 || true
+  curl -ksS -o "${SMOKE_DIAGNOSE_DIR:-.generated}/kps-${label}-body.txt" -w "http_code=%{http_code}\n" \
+    --resolve "${host}:${EDGE_PORT}:127.0.0.1" "$@" \
+    "https://${host}:${EDGE_PORT}${path}" >&2 || true
+  echo "  body:" >&2
+  sed -n '1,20p' "${SMOKE_DIAGNOSE_DIR:-.generated}/kps-${label}-body.txt" >&2 2>/dev/null || true
+}
 
 grafana_ca="$(mktemp)"
 grafana_verify=(-k)
@@ -207,7 +225,7 @@ for attempt in $(seq 1 60); do
   ensure_edge_port_forward
   if health="$(curl "${grafana_curl[@]}" -u "$basic" \
       "https://${GRAFANA_HOST}:${EDGE_PORT}/api/health" 2>/dev/null)"; then break; fi
-  [ "$attempt" -eq 60 ] && { tail -n 30 "$edge_pf_log" >&2 || true; fail "Grafana /api/health did not become reachable within 120s"; }
+  [ "$attempt" -eq 60 ] && { dump_edge_diag grafana "$GRAFANA_HOST" /api/health "${grafana_verify[@]}" -u "$basic"; fail "Grafana /api/health did not become reachable within 120s"; }
   sleep 2
 done
 printf '%s' "$health" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ok"' || fail "Grafana /api/health did not report database=ok"
@@ -220,7 +238,7 @@ for attempt in $(seq 1 60); do
   ensure_edge_port_forward
   if status="$(curl "${alertmanager_curl[@]}" \
       "https://${ALERTMANAGER_HOST}:${EDGE_PORT}/api/v2/status" 2>/dev/null)"; then break; fi
-  [ "$attempt" -eq 60 ] && { tail -n 30 "$edge_pf_log" >&2 || true; fail "Alertmanager /api/v2/status did not become reachable within 120s"; }
+  [ "$attempt" -eq 60 ] && { dump_edge_diag alertmanager "$ALERTMANAGER_HOST" /api/v2/status "${alertmanager_verify[@]}"; fail "Alertmanager /api/v2/status did not become reachable within 120s"; }
   sleep 2
 done
 printf '%s' "$status" | grep -q 'noop' || fail "Alertmanager config has no noop receiver"

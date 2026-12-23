@@ -135,11 +135,7 @@ fi
 }
 
 echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
-for _ in $(seq 1 60); do
-  ensure_port_forward
-  if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-  sleep 1
-done
+ensure_port_forward
 
 ca_file="$(mktemp)"
 verify=(-k)

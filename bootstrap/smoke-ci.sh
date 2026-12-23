@@ -381,6 +381,7 @@ EOF
 
 diagnose() {
   DIAGNOSED=1
+  export STATE_DIR APPSET_NAME MESSAGING_APPSET_NAME
   export -f diagnose_inner diagnose_application
   if ! timeout "${DIAGNOSE_TIMEOUT}" bash -c 'diagnose_inner "$@"' _ "$@"; then
     echo "WARN: diagnostics timed out or failed after ${DIAGNOSE_TIMEOUT}s" >&2
