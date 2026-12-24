@@ -56,7 +56,7 @@ Official: [ArgoCD Concepts](https://argo-cd.readthedocs.io/en/stable/core_concep
 
 ## Networking
 
-- **Ingress / Gateway** — L7 entry; this platform routes through Kong (Phase 8)
+- **Ingress / Gateway** — L7 entry; this platform routes through Envoy Gateway (Gateway API)
   instead of a stock ingress controller.
 - **ServiceMonitors** — Prometheus operators' scrape config (Phase 14).
 

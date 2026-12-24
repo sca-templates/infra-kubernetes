@@ -40,5 +40,5 @@ CRDs left by the 2026-09-02 pre-restart bulk install were removed from `local`
 before the chart app converged — the same leftover-CRD condition that wedged
 linkerd-crds. The app re-created its 11 CRDs as app-owned and converged
 `Synced`. The hygiene pass extended to every undeployed group of that bulk
-(Strimzi, redis-operator, Kong, Prometheus, Velero); see `docs/architecture.md`
+(Strimzi, redis-operator, Envoy Gateway, Prometheus, Velero); see `docs/architecture.md`
 deviations log.

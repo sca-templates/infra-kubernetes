@@ -4,7 +4,7 @@ zitadel:
     ExternalPort: 443
 resources:
   requests:
-    cpu: 50m
+    cpu: 25m
     memory: 256Mi
   limits:
     cpu: "1"
@@ -12,12 +12,22 @@ resources:
 login:
   resources:
     requests:
-      cpu: 25m
+      cpu: 10m
       memory: 128Mi
     limits:
       cpu: 500m
       memory: 512Mi
+initJob:
+  activeDeadlineSeconds: 900
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
 setupJob:
+  activeDeadlineSeconds: 900
   resources:
     requests:
       cpu: 10m

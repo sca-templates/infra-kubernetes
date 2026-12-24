@@ -6,8 +6,7 @@ rules:
     max: 160
   comments:
     min-spaces-from-content: 1
-  document-start:
-    present: false
+  document-start: disable
   truthy:
     check-keys: false
   indentation:
@@ -15,5 +14,6 @@ rules:
 
 ignore: |
   charts/**/templates/**
+  infrastructure/charts/gateway-helm/**
   .github/checkov-baseline.json
   .generated/

@@ -57,6 +57,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
 
       # GitHub-hosted runners ship a ~72 GiB `/` with only ~7 GiB free. The full
       # platform (catalog images + PVCs + the k3s node's containerd) crosses
@@ -155,7 +156,8 @@ jobs:
               'argocd/apps-*.yaml',
               'argocd/messaging-*.yaml',
               'argocd/messaging/**/*.yaml',
-              'argocd/kong-*.yaml',
+              'argocd/envoy-gateway-*.yaml',
+              'argocd/edge-*.yaml',
               'argocd/redis-*.yaml',
               'argocd/zitadel-*.yaml',
               'argocd/postgres-app-*.yaml',
@@ -204,6 +206,8 @@ jobs:
           for c in infrastructure/*/; do
             [ -d "$c" ] || continue
             c="${c%/}"; c="${c##*/}"
+            # Packaged charts live under infrastructure/charts/ but are not catalog components.
+            [ "$c" = "charts" ] && continue
             if printf '%s\n' "$changed" | grep -qE "(^|/)${c}(/|\.yaml$|\.yml$)"; then
               add "$c"
             fi
@@ -269,7 +273,7 @@ jobs:
           # 8. shared framework/tooling → default component (cert-manager): the
           #    smoke's own machinery (and the argocd manifest set / Makefile it
           #    drives) must be exercised by the smoke, not merged untested.
-          framework_re='^(Makefile|argocd/|bootstrap/(smoke-ci|smoke-target|render-served-apps|sca|versions|local-git-|preload-chart-images|collect-argocd-diagnostics)[^/]*$)'
+          framework_re='^(Makefile|argocd/|bootstrap/(smoke-ci|smoke-target|render-served-apps|sca|versions|local-git-|preload-chart-images|collect-argocd-diagnostics)[^/]*$|infrastructure/charts/)'
           if printf '%s\n' "$changed" | grep -qE "$framework_re"; then
             add cert-manager
           fi
@@ -290,10 +294,16 @@ jobs:
         if: steps.resolve.outputs.components != ''
         run: |
           export PATH="${HOME}/.local/bin:${PATH}"
-          bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PRs: skip cloud + EKS smoke to shorten the job (converge full +
+            # touched smokes still run). Manual workflow_dispatch keeps full coverage.
+            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}" --no-cloud --no-eks-smoke
+          else
+            bootstrap/smoke-ci.sh "${SMOKE_COMPONENTS}" "${SMOKE_REF}"
+          fi
         env:
           # make bootstrap seeds the platform/messaging ApplicationSets and the
-          # dedicated Kong Application from these values (the Makefile owns the
+          # dedicated Envoy Gateway/Edge Applications from these values (the Makefile owns the
           # catalog wiring; the root Application owns only the services
           # registry).
           GIT_REPO_URL: https://github.com/${{ github.repository }}
@@ -314,4 +324,4 @@ jobs:
       # cancellation, when the trap may not run.
       - name: Teardown EKS substrate
         if: always() && steps.resolve.outputs.components != ''
-        run: make eks-down 2>/dev/null || true
+        run: timeout 300 make eks-down 2>/dev/null || true

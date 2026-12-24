@@ -21,7 +21,7 @@ body:
     id: phase-component
     attributes:
       label: Phase or component
-      description: "e.g. P2 Vault, Kong, CI"
+      description: "e.g. P2 Vault, Envoy Gateway, CI"
       placeholder: "P2 Vault"
     validations:
       required: true

@@ -15,7 +15,7 @@ Removed with E4:
 - **Database**: `keycloak-db` CNPG clusters, credentials and backup schedules
 - **Secrets**: `secret/keycloak/*` (admin, test-user), `secret/keycloak-db/*`
 - **Namespace**: `keycloak`
-- **Kong routes**: routes to `keycloak.local`
+- **Edge routes**: routes to `keycloak.local`
 - **Smoke/CI**: `bootstrap/smoke-keycloak.sh`, smoke targets, Makefile and CI path filters
 - **Docs**: current-state catalog, status, architecture, roadmap and CI/CD rows
 

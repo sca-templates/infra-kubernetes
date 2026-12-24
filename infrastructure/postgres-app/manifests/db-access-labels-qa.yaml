@@ -7,3 +7,4 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
   labels:
     db-access: "true"
+    edge-access: platform

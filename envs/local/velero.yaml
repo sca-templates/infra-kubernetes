@@ -24,14 +24,15 @@ schedules:
         - data
         - vault
         - zitadel
-        - kong
+        - envoy-gateway-system
+        - edge
         - cert-manager
       ttl: 168h0m0s
       snapshotVolumes: false
 
 resources:
   requests:
-    cpu: 50m
+    cpu: 10m
     memory: 128Mi
   limits:
     cpu: 500m

@@ -38,7 +38,7 @@ Issue form with YAML `body`. Fields:
 - `body`:
 
   - dropdown `Environment`: local / dev / qa / prod / unsure (required)
-  - input `Phase or component`: e.g. "P2 Vault", "Kong", "CI" (required)
+  - input `Phase or component`: e.g. "P2 Vault", "Envoy Gateway", "CI" (required)
   - dropdown `Symptom`: OutOfSync / SecretSyncedError / CrashLoopBackOff / ImagePullBackOff / webhook or admission / other (required)
   - textarea `Expected behavior` (required)
   - textarea `Actual behavior` (required)

@@ -44,7 +44,7 @@ script adapts as components land).
 | `secret/cert-manager/acme` | Phase 1 seed | cert-manager (ACME/issuer creds, if any) |
 | `secret/vault/unseal` | Phase 2 | Vault unseal workflow |
 | `secret/external-secrets/k8s-auth` | Phase 2 | k8s auth role/SA binding |
-| `secret/kong/admin` | — (reserved) | **not consumed**: Kong runs DB-less with a plaintext `ClusterIP` admin listener, so no admin credential is projected; the path is reserved for a future admin-auth use |
+| `secret/legacy edge gateway/admin` | — (reserved) | **not consumed**: legacy edge gateway runs DB-less with a plaintext `ClusterIP` admin listener, so no admin credential is projected; the path is reserved for a future admin-auth use |
 | `secret/postgres-app/<env>` | Phase 10 | postgres-app `Cluster` via CNPG |
 | `secret/zitadel/<env>` | ADR-004 E1 seed | Zitadel `masterkey` + Login `session_cookie_secret` via ESO; do not rotate an initialized masterkey in place |
 | `secret/zitadel-db/<env>` | ADR-004 E1 seed | `zitadel-db` `Cluster` via CNPG (basic-auth) and the Zitadel DSN (`dsn`) via ESO; the password is generated once and reused in both properties |
@@ -65,9 +65,9 @@ Nothing above is written by Vault itself yet — Vault arrives at Phase 2 and
 `local` profile (see below); each consuming component's real, env-scoped path is
 written by the phase that lands it.
 
-Kong (Phase 8) is the first component whose KV path is deliberately **not
+legacy edge gateway (Phase 8) is the first component whose KV path is deliberately **not
 consumed**: it runs DB-less and its admin listener is a plaintext `ClusterIP`
-(port-forward only), so `secret/kong/admin` stays reserved and is not seeded.
+(port-forward only), so `secret/legacy edge gateway/admin` stays reserved and is not seeded.
 
 ## Seed script
 

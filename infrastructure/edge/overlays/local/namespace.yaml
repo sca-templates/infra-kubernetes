@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: edge
+  labels:
+    app.kubernetes.io/name: edge
+    # TODO: document/align labels used by Gateway allowedRoutes selectors (e.g. edge-access: platform, edge-access: apps).
+    edge-access: platform

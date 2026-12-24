@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 # smoke-zitadel.sh — verify the E2 edge for Zitadel: Vault/ESO projections
 # synced, bootstrap Jobs completed, both Deployments rolled out, the sca-ca
-# Certificate ready, Kong Ingresses bound to the edge hostname, and the OIDC
-# discovery document served through Kong advertising the canonical issuer.
+# Certificate ready, edge HTTPRoutes/Gateway bindings validated, and the OIDC
+# discovery document served through the Envoy Gateway edge advertising the canonical issuer.
 #
 # Selective smoke for the zitadel component; driven by
 # `make smoke COMPONENT=zitadel` (see docs/ci-cd.md). Service-side OIDC client
@@ -12,15 +12,22 @@
 set -euo pipefail
 
 NAMESPACE="${ZITADEL_NS:-zitadel}"
-GATEWAY_NAMESPACE="${ZITADEL_GATEWAY_NS:-kong}"
+PROXY_NAMESPACE="${ZITADEL_PROXY_NS:-envoy-gateway-system}"
+PROXY_SVC="${ZITADEL_PROXY_SVC:-}"
+PROXY_GATEWAY_NS="${ZITADEL_PROXY_GATEWAY_NS:-edge}"
+PROXY_GATEWAY_NAME="${ZITADEL_PROXY_GATEWAY_NAME:-sca-edge}"
 HOST="${ZITADEL_SMOKE_HOST:-zitadel.local}"
 EXPECTED_ISSUER="${ZITADEL_EXPECTED_ISSUER:-https://${HOST}}"
 LOCAL_PORT="${ZITADEL_SMOKE_PORT:-19443}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
-TLS_SECRET="${ZITADEL_TLS_SECRET:-zitadel-tls}"
+TLS_SECRET="${ZITADEL_TLS_SECRET:-zitadel-edge-tls}"
 
 pf_pid=""
 ca_file=""
+pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/zitadel-portforward.log"
+mkdir -p "$(dirname "$pf_log")"
+: > "$pf_log"
+
 cleanup() {
   if [ -n "$pf_pid" ]; then
     kill "$pf_pid" 2>/dev/null || true
@@ -31,6 +38,16 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+ensure_port_forward() {
+  if [ -n "${pf_pid:-}" ] && kill -0 "$pf_pid" 2>/dev/null; then return 0; fi
+  if [ -n "${pf_pid:-}" ]; then
+    echo "  WARN: port-forward to ${PROXY_NAMESPACE}/${PROXY_SVC} died; stderr tail:" >&2
+    tail -n 10 "$pf_log" >&2 2>/dev/null || true
+  fi
+  kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${LOCAL_PORT}:443" >>"$pf_log" 2>&1 &
+  pf_pid=$!
+}
 
 wait_externalsecret() {
   local name="$1" reason=""
@@ -77,39 +94,30 @@ session_len="$(kubectl -n "$NAMESPACE" get secret zitadel-login-session \
 }
 echo "  masterkey + dsn + session cookie secret present"
 
-echo "── smoke(zitadel): edge Certificate ${NAMESPACE}/${TLS_SECRET} Ready (sca-ca TLS)"
-kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$NAMESPACE" --timeout="$TIMEOUT" >/dev/null
-kubectl get secret "$TLS_SECRET" -n "$NAMESPACE" --no-headers >/dev/null
-echo "  Certificate Ready, secret/${TLS_SECRET} present"
+echo "── smoke(zitadel): edge Certificate ${PROXY_GATEWAY_NS}/${TLS_SECRET} Ready (sca-ca TLS)"
+kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$PROXY_GATEWAY_NS" --timeout="$TIMEOUT" >/dev/null
+kubectl get secret "$TLS_SECRET" -n "$PROXY_GATEWAY_NS" --no-headers >/dev/null
+echo "  Certificate Ready, ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET} present"
 
-echo "── smoke(zitadel): Kong Ingresses ${NAMESPACE}/zitadel-api and zitadel-login"
-for ingress in zitadel-api zitadel-login; do
-  ingress_class="$(kubectl -n "$NAMESPACE" get ingress "$ingress" -o jsonpath='{.spec.ingressClassName}' 2>/dev/null || true)"
-  [ "$ingress_class" = "kong" ] || {
-    echo "FAIL: ingress/${ingress} class '${ingress_class:-<missing>}', expected kong" >&2
-    exit 1
-  }
-  tls_secret="$(kubectl -n "$NAMESPACE" get ingress "$ingress" -o jsonpath='{.spec.tls[0].secretName}' 2>/dev/null || true)"
-  [ "$tls_secret" = "$TLS_SECRET" ] || {
-    echo "FAIL: ingress/${ingress} TLS secret '${tls_secret:-<missing>}', expected ${TLS_SECRET}" >&2
+echo "── smoke(zitadel): Envoy Gateway HTTPRoutes (${NAMESPACE})"
+for hr in zitadel-api zitadel-login; do
+  kubectl -n "$NAMESPACE" get httproute "$hr" --no-headers >/dev/null 2>&1 || {
+    echo "FAIL: HTTPRoute/${hr} not found in ${NAMESPACE}" >&2
     exit 1
   }
 done
-api_host="$(kubectl -n "$NAMESPACE" get ingress zitadel-api -o jsonpath='{.spec.rules[0].host}')"
-login_path="$(kubectl -n "$NAMESPACE" get ingress zitadel-login -o jsonpath='{.spec.rules[0].http.paths[0].path}')"
-[ "$api_host" = "$HOST" ] || { echo "FAIL: ingress/zitadel-api host '${api_host}', expected ${HOST}" >&2; exit 1; }
-[ "$login_path" = "/ui/v2/login" ] || { echo "FAIL: ingress/zitadel-login path '${login_path}', expected /ui/v2/login" >&2; exit 1; }
-upstream_protocol="$(kubectl -n "$NAMESPACE" get service zitadel -o jsonpath='{.metadata.annotations.konghq\.com/protocol}' 2>/dev/null || true)"
-[ "$upstream_protocol" = "grpc" ] || {
-  echo "FAIL: service/zitadel upstream protocol '${upstream_protocol:-<missing>}', expected grpc" >&2
+api_host="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.hostnames[0]}' 2>/dev/null || true)"
+[ "$api_host" = "$HOST" ] || { echo "FAIL: HTTPRoute/zitadel-api hostname '${api_host:-<missing>}', expected ${HOST}" >&2; exit 1; }
+parent="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.parentRefs[0].namespace}/{.spec.parentRefs[0].name}' 2>/dev/null || true)"
+[ "$parent" = "${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME}" ] || {
+  echo "FAIL: HTTPRoute/zitadel-api parentRef '${parent:-<missing>}', expected ${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME}" >&2
   exit 1
 }
-route_protocols="$(kubectl -n "$NAMESPACE" get ingress zitadel-api -o jsonpath='{.metadata.annotations.konghq\.com/protocols}' 2>/dev/null || true)"
-[ "$route_protocols" = "https,grpcs" ] || {
-  echo "FAIL: ingress/zitadel-api protocols '${route_protocols:-<missing>}', expected https,grpcs" >&2
-  exit 1
-}
-echo "  ingress class=kong, host=${HOST}, login path=/ui/v2/login, upstream=grpc"
+api_backend="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.rules[0].backendRefs[0].name}' 2>/dev/null || true)"
+[ "$api_backend" = "zitadel" ] || { echo "FAIL: HTTPRoute/zitadel-api backend '${api_backend:-<missing>}', expected zitadel" >&2; exit 1; }
+login_backend="$(kubectl -n "$NAMESPACE" get httproute zitadel-login -o jsonpath='{.spec.rules[0].backendRefs[0].name}' 2>/dev/null || true)"
+[ "$login_backend" = "zitadel-login" ] || { echo "FAIL: HTTPRoute/zitadel-login backend '${login_backend:-<missing>}', expected zitadel-login" >&2; exit 1; }
+echo "  HTTPRoutes bound to ${parent}, hostname=${HOST}, backends zitadel + zitadel-login"
 
 wait_job zitadel-init
 wait_job zitadel-setup
@@ -119,37 +127,45 @@ kubectl -n "$NAMESPACE" rollout status deployment/zitadel --timeout="$TIMEOUT" >
 kubectl -n "$NAMESPACE" rollout status deployment/zitadel-login --timeout="$TIMEOUT" >/dev/null
 echo "  zitadel + zitadel-login Ready"
 
-echo "── smoke(zitadel): port-forward ${GATEWAY_NAMESPACE}/kong-proxy ${LOCAL_PORT}:443"
-kubectl -n "$GATEWAY_NAMESPACE" port-forward "service/kong-proxy" "${LOCAL_PORT}:443" >/dev/null 2>&1 &
-pf_pid=$!
-for _ in $(seq 1 60); do
-  if curl -ks -o /dev/null "https://127.0.0.1:${LOCAL_PORT}/" 2>/dev/null; then break; fi
-  kill -0 "$pf_pid" 2>/dev/null || { echo "FAIL: port-forward to kong-proxy died" >&2; exit 1; }
-  sleep 1
-done
+if [ -z "$PROXY_SVC" ]; then
+  PROXY_SVC="$(kubectl -n "$PROXY_NAMESPACE" get svc \
+    -l "gateway.envoyproxy.io/owning-gateway-namespace=${PROXY_GATEWAY_NS},gateway.envoyproxy.io/owning-gateway-name=${PROXY_GATEWAY_NAME}" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+fi
+[ -n "$PROXY_SVC" ] || {
+  echo "FAIL: no Envoy proxy Service for ${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME} in ${PROXY_NAMESPACE}" >&2
+  kubectl -n "$PROXY_NAMESPACE" get svc >&2 || true
+  exit 1
+}
+
+echo "── smoke(zitadel): port-forward ${PROXY_NAMESPACE}/${PROXY_SVC} ${LOCAL_PORT}:443"
+ensure_port_forward
 
 ca_file="$(mktemp)"
 verify=(-k)
-if kubectl -n "$NAMESPACE" get secret "$TLS_SECRET" -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+if kubectl -n "$PROXY_GATEWAY_NS" get secret "$TLS_SECRET" -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
     | base64 --decode > "$ca_file" 2>/dev/null && [ -s "$ca_file" ]; then
   verify=(--cacert "$ca_file")
 else
-  echo "  (no ca.crt in secret/${TLS_SECRET}; verifying with -k only)" >&2
+  echo "  (no ca.crt in ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}; verifying with -k only)" >&2
 fi
-curl_common=(-fsS "${verify[@]}" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1")
-base_url="https://${HOST}:${LOCAL_PORT}"
+curl_common=(-fsS "${verify[@]}" --connect-to "${HOST}:443:127.0.0.1:${LOCAL_PORT}")
+base_url="https://${HOST}"
 
-echo "── smoke(zitadel): wait for Kong to serve ${HOST} with secret/${TLS_SECRET}"
+echo "── smoke(zitadel): wait for edge to serve ${HOST} with ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}"
 discovery=""
 for attempt in $(seq 1 60); do
+  ensure_port_forward
   if discovery="$(curl "${curl_common[@]}" "${base_url}/.well-known/openid-configuration" 2>/dev/null)" \
       && curl "${curl_common[@]}" -o /dev/null "${base_url}/ui/v2/login/ready" 2>/dev/null; then
     break
   fi
   if [ "$attempt" -eq 60 ]; then
-    echo "FAIL: Kong did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
+    echo "FAIL: edge did not serve discovery + login UI for ${HOST} with ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET} within 120s" >&2
     curl "${curl_common[@]}" -o /dev/null "${base_url}/.well-known/openid-configuration" >&2 || true
-    kubectl -n "$GATEWAY_NAMESPACE" logs deployment/kong -c ingress-controller --tail=50 >&2 2>/dev/null || true
+    echo "── diagnose: port-forward stderr log" >&2
+    tail -n 30 "$pf_log" >&2 || true
+    kubectl -n "$PROXY_NAMESPACE" get pods -o wide >&2 2>/dev/null || true
     exit 1
   fi
   sleep 2
@@ -169,4 +185,4 @@ for endpoint in authorization_endpoint token_endpoint jwks_uri; do
 done
 echo "  authorization_endpoint + token_endpoint + jwks_uri present"
 
-printf '[OK] smoke(zitadel): Kong edge TLS Ready, discovery=%s, login UI routed\n' "$EXPECTED_ISSUER"
+printf '[OK] smoke(zitadel): Envoy Gateway edge TLS Ready, discovery=%s, login UI routed\n' "$EXPECTED_ISSUER"

@@ -1,0 +1,52 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sca-edge
+  namespace: edge
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https-platform
+      port: 443
+      protocol: HTTPS
+      hostname: '*.local'
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: zitadel-edge-tls
+            namespace: edge
+          - name: grafana-edge-tls
+            namespace: edge
+          - name: alertmanager-edge-tls
+            namespace: edge
+          - name: envoy-edge-tls
+            namespace: edge
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              edge-access: platform
+    - name: https-apps
+      port: 443
+      protocol: HTTPS
+      hostname: '*.apps.local.sca.internal'
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: apps-wildcard-edge-tls
+            namespace: edge
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              edge-access: apps

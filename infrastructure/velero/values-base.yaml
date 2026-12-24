@@ -58,7 +58,8 @@ schedules:
         - data
         - vault
         - zitadel
-        - kong
+        - envoy-gateway-system
+        - edge
         - cert-manager
       ttl: 720h0m0s
       snapshotVolumes: true

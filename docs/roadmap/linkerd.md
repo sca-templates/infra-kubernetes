@@ -6,7 +6,7 @@ Depends on: linkerd-crds (#9) — CRDs must be present first. Deployed as a
 `linkerd/linkerd-control-plane`), **not** by the `linkerd install` script: the CI
 cluster smoke discovers the catalog from `infrastructure/*/` and requires every
 entry to be an ArgoCD `Application` `<name>-<env>` that converges — the script
-model cannot be validated (same reasoning as Kong; see the deviations log in
+model cannot be validated (see the deviations log in
 [docs/architecture.md](../architecture.md#deviations-log)).
 Project done when: control-plane Deployments `Ready`; the identity chain is valid
 (the issuer chains to the trust anchor the proxies trust); the mesh carries

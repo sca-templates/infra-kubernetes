@@ -74,6 +74,8 @@ NODE_TIMEOUT="${SMOKE_TIMEOUT:-900}"
 # server-side connection dropped can leave that row ACTIVE with no node at all
 # (see eks_up): the node has to appear soon or the cluster is treated as broken.
 NODE_APPEAR_TIMEOUT="${NODE_APPEAR_TIMEOUT:-90}"
+AWS_CLI_TIMEOUT="${FLOCI_AWS_CLI_TIMEOUT:-60}"
+TEARDOWN_STEP_TIMEOUT="${FLOCI_TEARDOWN_STEP_TIMEOUT:-60}"
 DIAGNOSE_DIR="${SMOKE_DIAGNOSE_DIR:-.generated}"
 
 [ -n "$ACTION" ] || { echo "usage: $0 up|down|status|hosts" >&2; exit 2; }
@@ -89,7 +91,7 @@ DIAGNOSE_DIR="${SMOKE_DIAGNOSE_DIR:-.generated}"
 AWS_CLI_ENV=()
 aws_cli() {
   ensure_kube_dir
-  docker run --rm --network host \
+  timeout "${AWS_CLI_TIMEOUT}" docker run --rm --network host \
     -v "${HOME}/.kube:/root/.kube" \
     -e AWS_ENDPOINT_URL="${ENDPOINT}" \
     -e AWS_DEFAULT_REGION="${EKS_REGION}" \
@@ -539,9 +541,9 @@ eks_down() {
     . "${EKS_ADMIN_FILE}"
     export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
   fi
-  if kubectl --context "${EKS_CONTEXT}" get nodes >/dev/null 2>&1; then
+  if timeout "${TEARDOWN_STEP_TIMEOUT}" kubectl --context "${EKS_CONTEXT}" get nodes >/dev/null 2>&1; then
     echo "── eks: removing bootstrap-managed CNI substrate"
-    "${SELF_DIR}/cni-emulator.sh" down || true
+    timeout "${TEARDOWN_STEP_TIMEOUT}" "${SELF_DIR}/cni-emulator.sh" down || true
   fi
 
   echo "── eks: deleting cluster '${EKS_CLUSTER}'"
@@ -562,11 +564,11 @@ eks_down() {
   fi
 
   echo "── eks: removing kubeconfig context '${EKS_CONTEXT}'"
-  kubectl config delete-context "${EKS_CONTEXT}" >/dev/null 2>&1 || true
+  timeout "${TEARDOWN_STEP_TIMEOUT}" kubectl config delete-context "${EKS_CONTEXT}" >/dev/null 2>&1 || true
 
   echo "── eks: tearing down cloud emulator"
-  CLOUD_NETWORK="${CLOUD_NETWORK}" "${SELF_DIR}/cloud-emulator.sh" down "${CLOUD_PROVIDER:-aws}" || true
-  docker network rm "${CLOUD_NETWORK}" >/dev/null 2>&1 || true
+  CLOUD_NETWORK="${CLOUD_NETWORK}" timeout "${TEARDOWN_STEP_TIMEOUT}" "${SELF_DIR}/cloud-emulator.sh" down "${CLOUD_PROVIDER:-aws}" || true
+  timeout "${TEARDOWN_STEP_TIMEOUT}" docker network rm "${CLOUD_NETWORK}" >/dev/null 2>&1 || true
   archive_vault_init_material
   echo "[OK] EKS substrate removed"
 }

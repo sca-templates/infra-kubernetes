@@ -1,0 +1,13 @@
+# envoy-gateway — qa profile (2 replicas; TODO: tune via chart-supported keys).
+# TODO: validate keys against chart v1.10.0; add HPA/PDB/anti-affinity if supported by this chart version.
+
+deployment:
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  replicas: 2

@@ -1,0 +1,13 @@
+# envoy-gateway — prod profile (HPA min 2 target; TODO: configure HPA/PDB/anti-affinity/topology spread per chart v1.10.0 support).
+# TODO: validate keys against chart v1.10.0.
+
+deployment:
+  envoyGateway:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  replicas: 2

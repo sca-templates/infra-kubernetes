@@ -17,7 +17,7 @@ onboard directly to Zitadel. The platform-side E1/E2 gates are green.
 
 - **E1** is live: `zitadel-<env>` Applications are `Synced`/`Healthy` with the
   dedicated `zitadel-db` CNPG cluster and Vault/ESO projections.
-- **E2** is live: `make smoke COMPONENT=zitadel` passes through Kong TLS at
+- **E2** is live: `make smoke COMPONENT=zitadel` passes through the Envoy Gateway TLS edge at
   `https://zitadel.local/.well-known/openid-configuration`, with the canonical
   issuer `https://zitadel.local`.
 - The dependency inventory in

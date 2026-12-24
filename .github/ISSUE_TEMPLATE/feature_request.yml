@@ -49,6 +49,6 @@ body:
     attributes:
       label: Roadmap impact
       description: "Which phase row(s) in docs/roadmap.md does this touch?"
-      placeholder: "P8 Kong, P14 kube-prometheus-stack"
+      placeholder: "P8 Envoy Gateway, P14 kube-prometheus-stack"
     validations:
       required: true
