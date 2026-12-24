@@ -149,8 +149,8 @@ if kubectl -n "$PROXY_GATEWAY_NS" get secret "$TLS_SECRET" -o jsonpath='{.data.c
 else
   echo "  (no ca.crt in ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}; verifying with -k only)" >&2
 fi
-curl_common=(-fsS "${verify[@]}" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1")
-base_url="https://${HOST}:${LOCAL_PORT}"
+curl_common=(-fsS "${verify[@]}" --connect-to "${HOST}:443:127.0.0.1:${LOCAL_PORT}")
+base_url="https://${HOST}"
 
 echo "── smoke(zitadel): wait for edge to serve ${HOST} with ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}"
 discovery=""
