@@ -1,5 +1,16 @@
 # Changelog
 
+## [8.0.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.3.0...v8.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **edge:** service-template chart values no longer support `ingress`; use `httpRoute` and target the `sca-edge` Gateway.
+
+### Features
+
+* **edge:** replace Kong with Envoy Gateway (Gateway API) ([#140](https://github.com/sca-templates/infra-kubernetes/issues/140)) ([f705415](https://github.com/sca-templates/infra-kubernetes/commit/f70541593e311d62dbc7a33651cac779e861d582))
+
 ## [7.3.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.2.0...v7.3.0) (2026-12-04)
 
 
