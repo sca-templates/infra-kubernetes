@@ -20,7 +20,7 @@ HOST="${ZITADEL_SMOKE_HOST:-zitadel.local}"
 EXPECTED_ISSUER="${ZITADEL_EXPECTED_ISSUER:-https://${HOST}}"
 LOCAL_PORT="${ZITADEL_SMOKE_PORT:-19443}"
 TIMEOUT="${SMOKE_TIMEOUT:-600s}"
-TLS_SECRET="${ZITADEL_TLS_SECRET:-zitadel-tls}"
+TLS_SECRET="${ZITADEL_TLS_SECRET:-zitadel-edge-tls}"
 
 pf_pid=""
 ca_file=""
@@ -94,10 +94,10 @@ session_len="$(kubectl -n "$NAMESPACE" get secret zitadel-login-session \
 }
 echo "  masterkey + dsn + session cookie secret present"
 
-echo "── smoke(zitadel): edge Certificate ${NAMESPACE}/${TLS_SECRET} Ready (sca-ca TLS)"
-kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$NAMESPACE" --timeout="$TIMEOUT" >/dev/null
-kubectl get secret "$TLS_SECRET" -n "$NAMESPACE" --no-headers >/dev/null
-echo "  Certificate Ready, secret/${TLS_SECRET} present"
+echo "── smoke(zitadel): edge Certificate ${PROXY_GATEWAY_NS}/${TLS_SECRET} Ready (sca-ca TLS)"
+kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$PROXY_GATEWAY_NS" --timeout="$TIMEOUT" >/dev/null
+kubectl get secret "$TLS_SECRET" -n "$PROXY_GATEWAY_NS" --no-headers >/dev/null
+echo "  Certificate Ready, ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET} present"
 
 echo "── smoke(zitadel): Envoy Gateway HTTPRoute/Service annotations (${NAMESPACE})"
 for hr in zitadel-api zitadel-login; do
@@ -139,16 +139,16 @@ ensure_port_forward
 
 ca_file="$(mktemp)"
 verify=(-k)
-if kubectl -n "$PROXY_GATEWAY_NS" get secret zitadel-edge-tls -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
+if kubectl -n "$PROXY_GATEWAY_NS" get secret "$TLS_SECRET" -o jsonpath='{.data.ca\.crt}' 2>/dev/null \
     | base64 --decode > "$ca_file" 2>/dev/null && [ -s "$ca_file" ]; then
   verify=(--cacert "$ca_file")
 else
-  echo "  (no ca.crt in secret/${TLS_SECRET}; verifying with -k only)" >&2
+  echo "  (no ca.crt in ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}; verifying with -k only)" >&2
 fi
 curl_common=(-fsS "${verify[@]}" --resolve "${HOST}:${LOCAL_PORT}:127.0.0.1")
 base_url="https://${HOST}:${LOCAL_PORT}"
 
-echo "── smoke(zitadel): wait for edge to serve ${HOST} with secret/${TLS_SECRET}"
+echo "── smoke(zitadel): wait for edge to serve ${HOST} with ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET}"
 discovery=""
 for attempt in $(seq 1 60); do
   ensure_port_forward
@@ -157,7 +157,7 @@ for attempt in $(seq 1 60); do
     break
   fi
   if [ "$attempt" -eq 60 ]; then
-    echo "FAIL: edge did not serve discovery + login UI for ${HOST} with secret/${TLS_SECRET} within 120s" >&2
+    echo "FAIL: edge did not serve discovery + login UI for ${HOST} with ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET} within 120s" >&2
     curl "${curl_common[@]}" -o /dev/null "${base_url}/.well-known/openid-configuration" >&2 || true
     echo "── diagnose: port-forward stderr log" >&2
     tail -n 30 "$pf_log" >&2 || true
