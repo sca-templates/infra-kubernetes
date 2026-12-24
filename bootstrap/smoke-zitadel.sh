@@ -99,7 +99,7 @@ kubectl wait --for=condition=Ready "certificate/${TLS_SECRET}" -n "$PROXY_GATEWA
 kubectl get secret "$TLS_SECRET" -n "$PROXY_GATEWAY_NS" --no-headers >/dev/null
 echo "  Certificate Ready, ${PROXY_GATEWAY_NS}/secret/${TLS_SECRET} present"
 
-echo "── smoke(zitadel): Envoy Gateway HTTPRoute/Service annotations (${NAMESPACE})"
+echo "── smoke(zitadel): Envoy Gateway HTTPRoutes (${NAMESPACE})"
 for hr in zitadel-api zitadel-login; do
   kubectl -n "$NAMESPACE" get httproute "$hr" --no-headers >/dev/null 2>&1 || {
     echo "FAIL: HTTPRoute/${hr} not found in ${NAMESPACE}" >&2
@@ -108,12 +108,16 @@ for hr in zitadel-api zitadel-login; do
 done
 api_host="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.hostnames[0]}' 2>/dev/null || true)"
 [ "$api_host" = "$HOST" ] || { echo "FAIL: HTTPRoute/zitadel-api hostname '${api_host:-<missing>}', expected ${HOST}" >&2; exit 1; }
-upstream_protocol="$(kubectl -n "$NAMESPACE" get service zitadel -o jsonpath='{.metadata.annotations.service\.envoyproxy\.io/backend-protocol}' 2>/dev/null || true)"
-[ "$upstream_protocol" = "GRPC" ] || {
-  echo "FAIL: service/zitadel backend-protocol '${upstream_protocol:-<missing>}', expected GRPC" >&2
+parent="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.parentRefs[0].namespace}/{.spec.parentRefs[0].name}' 2>/dev/null || true)"
+[ "$parent" = "${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME}" ] || {
+  echo "FAIL: HTTPRoute/zitadel-api parentRef '${parent:-<missing>}', expected ${PROXY_GATEWAY_NS}/${PROXY_GATEWAY_NAME}" >&2
   exit 1
 }
-echo "  HTTPRoutes present, hostname=${HOST}, service backend-protocol=GRPC"
+api_backend="$(kubectl -n "$NAMESPACE" get httproute zitadel-api -o jsonpath='{.spec.rules[0].backendRefs[0].name}' 2>/dev/null || true)"
+[ "$api_backend" = "zitadel" ] || { echo "FAIL: HTTPRoute/zitadel-api backend '${api_backend:-<missing>}', expected zitadel" >&2; exit 1; }
+login_backend="$(kubectl -n "$NAMESPACE" get httproute zitadel-login -o jsonpath='{.spec.rules[0].backendRefs[0].name}' 2>/dev/null || true)"
+[ "$login_backend" = "zitadel-login" ] || { echo "FAIL: HTTPRoute/zitadel-login backend '${login_backend:-<missing>}', expected zitadel-login" >&2; exit 1; }
+echo "  HTTPRoutes bound to ${parent}, hostname=${HOST}, backends zitadel + zitadel-login"
 
 wait_job zitadel-init
 wait_job zitadel-setup
