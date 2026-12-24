@@ -89,12 +89,12 @@ for node in "${nodes[@]}"; do
   for attempt in $(seq 1 20); do
     metrics="$(kube exec -n "${NAMESPACE}" "${pod}" -- \
       curl -fsS --max-time 5 http://127.0.0.1:9091/metrics 2>/dev/null || true)"
-    if printf '%s\n' "${metrics}" | grep -q '^felix_'; then
+    if printf '%s\n' "${metrics}" | grep '^felix_' >/dev/null; then
       felix_metrics=1
     fi
     if printf '%s\n' "${metrics}" | grep '^wireguard_meta{' \
       | grep -F 'iface="wireguard.cali"' \
-      | grep -Fq "public_key=\"${pubkey}\""; then
+      | grep -F "public_key=\"${pubkey}\"" >/dev/null; then
       wireguard_metrics=1
       break
     fi
@@ -126,7 +126,7 @@ kube run cni-smoke-client -n "${NAMESPACE}" \
   --image="${CNI_SMOKE_CLIENT_IMAGE}" --restart=Never --command -- sleep 3600 >/dev/null
 kube wait -n "${NAMESPACE}" --for=condition=Ready pod/cni-smoke-client --timeout="${TIMEOUT}" >/dev/null
 if ! kube exec -n "${NAMESPACE}" cni-smoke-client -- \
-  curl -fsS --max-time 10 "http://${server_ip}:8080/" 2>/dev/null | grep -qi nginx; then
+  curl -fsS --max-time 10 "http://${server_ip}:8080/" 2>/dev/null | grep -i nginx >/dev/null; then
   echo "FAIL: pod-to-pod HTTP ${server_ip}:8080 did not return the nginx page" >&2
   kube -n "${NAMESPACE}" get pods -o wide || true
   exit 1
