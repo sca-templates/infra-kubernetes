@@ -478,11 +478,11 @@ spec:
     size: ${storage}
   resources:
     requests:
-      cpu: 100m
-      memory: 256Mi
+      cpu: 10m
+      memory: 64Mi
     limits:
-      cpu: "1"
-      memory: 1Gi
+      cpu: 500m
+      memory: 512Mi
   affinity:
     enablePodAntiAffinity: false
 ${scheduling_yaml}
