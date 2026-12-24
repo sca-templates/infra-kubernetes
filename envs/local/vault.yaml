@@ -5,3 +5,6 @@
 server:
   ha:
     replicas: 3
+  resources:
+    requests:
+      cpu: 25m

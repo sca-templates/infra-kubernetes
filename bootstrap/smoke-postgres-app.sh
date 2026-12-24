@@ -434,6 +434,24 @@ wait_for_wal_archive() {
   done
 }
 
+dump_restore_diagnostics() {
+  local cluster="$1" pod
+  echo "--- restore Cluster/${cluster} describe" >&2
+  kubectl -n "$NAMESPACE" describe cluster "$cluster" >&2 || true
+  echo "--- restore pods (wide)" >&2
+  kubectl -n "$NAMESPACE" get pods -l "cnpg.io/cluster=${cluster}" -o wide >&2 || true
+  for pod in $(kubectl -n "$NAMESPACE" get pods -l "cnpg.io/cluster=${cluster}" -o name 2>/dev/null); do
+    echo "--- describe ${pod}" >&2
+    kubectl -n "$NAMESPACE" describe "$pod" >&2 || true
+  done
+  echo "--- restore jobs" >&2
+  kubectl -n "$NAMESPACE" get jobs -l "cnpg.io/cluster=${cluster}" -o wide >&2 || true
+  echo "--- recent events (ns ${NAMESPACE}, last 60)" >&2
+  kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -n 60 >&2 || true
+  echo "--- node allocated resources" >&2
+  kubectl describe node | grep -A8 '^Allocated resources:' >&2 || true
+}
+
 create_restore_cluster() {
   local name="$1" source="$2" secret="$3" target_time="${4:-}"
   local storage image database owner barman_object target_yaml=""
@@ -503,9 +521,17 @@ ${target_yaml}
         serverName: ${source}
 EOF
 
-  kubectl -n "$NAMESPACE" wait --for=condition=Ready "cluster/${name}" --timeout="$TIMEOUT" >/dev/null
-  kubectl -n "$NAMESPACE" wait --for=condition=Ready pod \
-    -l "cnpg.io/cluster=${name}" --timeout="$TIMEOUT" >/dev/null
+  if ! kubectl -n "$NAMESPACE" wait --for=condition=Ready "cluster/${name}" --timeout="$TIMEOUT" >/dev/null; then
+    echo "FAIL: restore Cluster ${NAMESPACE}/${name} did not become Ready within ${TIMEOUT}" >&2
+    dump_restore_diagnostics "$name"
+    exit 1
+  fi
+  if ! kubectl -n "$NAMESPACE" wait --for=condition=Ready pod \
+    -l "cnpg.io/cluster=${name}" --timeout="$TIMEOUT" >/dev/null; then
+    echo "FAIL: restore pods for ${NAMESPACE}/${name} did not become Ready within ${TIMEOUT}" >&2
+    dump_restore_diagnostics "$name"
+    exit 1
+  fi
 }
 
 restore_marker_count() {
