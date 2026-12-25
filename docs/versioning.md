@@ -53,12 +53,13 @@ them (the path match works per directory, not per file).
    tag signed by the dedicated release bot key, then force-pushed to the same
    commit (see Deviations). The job checks out the tag's commit first, so the
    GPG import happens inside a git work tree.
-5. The shared flow runs with `latest-policy: hold`: its **`capture`** job
-   snapshots the release that actually held `latest` *before* this push (the
-   GitHub `isLatest` pointer, not the most recently published release), and
-   its **`finalize`** job then publishes the release, holds it off `latest`,
-   and re-asserts that snapshot. The next section explains why the hold needs
-   two steps and not one, and what the release looks like when they are done.
+5. The shared flow runs with `latest-policy: hold`: the **`release`** job first
+   snapshots the release that actually held `latest` (the GitHub `isLatest`
+   pointer, not the most recently published release), before `release-please`
+   publishes the new release; its **`finalize`** job then publishes the release,
+   holds it off `latest`, and re-asserts that snapshot. The next section explains
+   why the hold needs two steps and not one, and what the release looks like
+   when they are done.
 
 A merge opens no release PR when its type is `docs`/`chore`/`ci`/`test`, or
 when every file of its `feat`/`fix` falls under an `exclude-paths` directory.
@@ -172,21 +173,23 @@ in that order, and then reads the state back instead of trusting its own writes.
    release-please set it. (This is what the PATCH guarantees; the window the
    shared flow opens *before* it is the accepted deviation below.)
 4. **Re-assert the previous `latest`.** `PATCH {"make_latest": "true"}` on the
-   release `capture` snapshotted. An empty snapshot is only legitimate on the
-   first release — if other published releases exist, the job **fails** rather
-   than guess.
+   release snapshotted before publication. An empty snapshot is only legitimate
+   on the first release — if other published releases exist, the job **fails**
+   rather than guess.
 5. **Verify.** `GET /releases/latest` is re-read and compared against the
    intended state; a mismatch fails the run. Every write above is idempotent, so
    a failed run is fixed by re-dispatching it.
 
-`capture` runs before `sign-tag` (whose force-push publishes the draft and makes
-a newly published release claim `latest`) and excludes the tag this push is
-about to cut. It reads the release that actually held the `isLatest` pointer —
-not the newest by `publishedAt`, which would move `latest` forward one cut each
-time (2.0.0 latest + cut 2.0.1 keeps 2.0.0, but + cut 2.0.2 would wrongly pick
-2.0.1). `capture` never blocks the release: it hands over a hint, and
-`finalize` decides what a missing hint means — fail-closed when other published
-releases exist but none held `latest`.
+The snapshot runs as the first step of `release`, before `release-please`
+publishes the new release and GitHub hands it `latest`; reading `isLatest`
+afterwards would be a race. It reads the release that actually held the
+`isLatest` pointer — not the newest by `publishedAt`, which would move `latest`
+forward one cut each time (2.0.0 latest + cut 2.0.1 keeps 2.0.0, but + cut
+2.0.2 would wrongly pick 2.0.1). The snapshot never blocks the release: it
+hands over a hint, and `finalize` decides what a missing hint means —
+fail-closed when other published releases exist but none held `latest`. On a
+re-dispatch that snapshots the release this push cut, `finalize` ignores the
+self-snapshot rather than re-designating it.
 
 **Accepted deviation:** between the shared flow publishing the draft and the
 PATCH in `finalize`, `latest` points at the new release for a few seconds.

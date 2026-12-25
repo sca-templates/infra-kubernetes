@@ -57,4 +57,4 @@ concurrency:
 jobs:
   gate:
     name: release-gate
-    uses: sca-templates/CI-CD-Templates/.github/workflows/shared-qa-lock-check.yml@1d9c097b3123250c536be14e55d7106873f3e91e
+    uses: sca-templates/CI-CD-Templates/.github/workflows/shared-qa-lock-check.yml@1c54021aa2dde554b1f1092c3a0ba224338e1b13
