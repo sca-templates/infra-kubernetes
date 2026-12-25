@@ -16,7 +16,7 @@ a deployment.
 | Validate | `.github/workflows/validate.yml` | push + PR | **wrapper** over the shared template (markdownlint, yamllint, `bash -n`, actionlint) plus a local `Kubernetes and Helm` job (kubeconform/kube-linter on `infrastructure/` and the Helm service template); the static-suite checks now have a template counterpart, manifest lint stays local |
 | Security | `.github/workflows/security.yml` | push + PR | **wrapper** over the shared template: gitleaks, osv-scanner (SCA) and checkov (static IaC baseline); only the pin guards (no `latest` tags/charts) stay local |
 | CodeQL | `.github/workflows/codeql.yml` | push + PR + schedule | GitHub CodeQL static analysis on the repo languages — **wrapper** over the shared template |
-| Release | `.github/workflows/release.yml` | push to `main` | **wrapper** over the shared template with `latest-policy: hold`: release-please opens release PRs/tags (+ signed annotated tags) and **draft** GitHub Releases for `feat`/`fix` commits touching the **platform surface** — commits confined to the `exclude-paths` directories (`.github`, `bootstrap`, `0.Project_info`) are dropped (see [versioning.md](versioning.md)); drives `CHANGELOG.md`; no manual re-sign `workflow_dispatch` (see [versioning.md](versioning.md)). The template's `hold` policy captures the previous `latest` and finalizes the release **off** `latest`, re-asserting the previous pointer |
+| Release | `.github/workflows/release.yml` | push to `main` | **wrapper** over the shared template with `latest-policy: hold`: release-please opens release PRs/tags (+ signed annotated tags) and **draft** GitHub Releases for `feat`/`fix` commits touching the **platform surface** — commits confined to the `exclude-paths` directories (`.github`, `bootstrap`, `0.Project_info`) are dropped (see [versioning.md](versioning.md)); drives `CHANGELOG.md`; no manual re-sign `workflow_dispatch` (see [versioning.md](versioning.md)). The template's `hold` policy snapshots the previous `latest` before publishing and finalizes the new release **off** `latest`, re-asserting the previous pointer |
 | Release promote | `.github/workflows/release-publish.yml` | manual | **local**: the only thing that ever moves `latest` **forward** (`finalize` only re-states it on the previous release). Moves the pointer for a signed, adopted tag, after verifying the tag is annotated and signed by the release bot (see [versioning.md](versioning.md)) |
 | Release gate | `.github/workflows/release-gate.yml` | PR + manual | **wrapper** over the shared template: blocks PRs while a release-please PR is open (`release-gate / release-gate` required check) |
 | Auto label | `.github/workflows/auto-label.yml` | PR | **wrapper** over the shared template: labels PRs from the type (`feature`, `bug`, `ci`, `documentation`, `refactor`, `security`, `dependencies`) and changed files — see [labels.md](labels.md) |
@@ -40,9 +40,9 @@ smoke/EKS-parity pipelines are repo-specific and have no template counterpart.
 The Kubernetes/Helm manifest lint inside `validate.yml` also stays local for
 the same reason; the `Kubernetes and Helm` job lives in the caller next to the
 `shared-validate.yml` call. `Security`'s pin guards are the other local
-hold-out. The `latest` hold (`capture` + `finalize`) that used to be local now
-ships inside the shared flow's `latest-policy: hold`, so `release.yml` is a
-plain wrapper.
+hold-out. The `latest` hold (pre-publish snapshot + `finalize`) that used to be
+local now ships inside the shared flow's `latest-policy: hold`, so `release.yml`
+is a plain wrapper.
 
 ### Scope semantics
 
@@ -87,17 +87,17 @@ guards in [security.md](security.md).
   manual re-sign via `workflow_dispatch` is **no longer offered** (the old
   `v0.1.0` lightweight tag was promoted with it once; the shared template
   covers only the push path — see [versioning.md](versioning.md)).
-- **capture** (hold policy) — runs on the same push. It snapshots the release
-  that actually held `latest` *before* this push (the GitHub `isLatest`
-  pointer, not the most recently published release), excluding the tag the push
-  is about to cut, so a re-dispatched run is safe. It runs before `sign-tag`
-  (whose force-push publishes the draft and would otherwise make the new
-  release claim `latest`). It never blocks the release: it hands `finalize` a
-  hint, and `finalize` decides what a missing hint means (fail-closed when
-  other releases exist but none held `latest`).
-- **finalize** (hold policy) — runs after `release-please`. It is what makes
-  the tag safe to have cut automatically while `latest` stays a human decision;
-  see below.
+- **pre-publish snapshot** (hold policy) — the first step of `release`, before
+  `release-please` publishes the new release and GitHub hands it `latest`. It
+  reads the release that actually held the `isLatest` pointer (not the most
+  recently published release) and passes it to `finalize` as `previous_latest`.
+  Reading `isLatest` after publication would be a race; on a re-dispatch that
+  snapshots the release this push cut, `finalize` ignores the self-snapshot
+  rather than re-designating it. A missing snapshot is still fail-closed when
+  other published releases exist but none held `latest`.
+- **finalize** (hold policy) — runs after `sign-tag`, using the snapshot from
+  `release`. It is what makes the tag safe to have cut automatically while
+  `latest` stays a human decision; see below.
 
 The draft does not survive the shared flow: `sign-tag` replaces the tag by
 force-push, and that rewrite publishes the draft. Declining `latest` afterwards
