@@ -4,10 +4,22 @@ global:
 route:
   receiver: noop
   group_by:
-    - job
-  group_wait: 30s
-  group_interval: 5m
+    - alertname
+    - namespace
+  group_wait: 0s
+  group_interval: 1m
   repeat_interval: 12h
+  routes:
+    - receiver: radar-webhook
+      matchers:
+        - radar="true"
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1h
 
 receivers:
   - name: noop
+  - name: radar-webhook
+    webhook_configs:
+      - url: http://radar-receiver.observability.svc.cluster.local:8080/
+        send_resolved: true

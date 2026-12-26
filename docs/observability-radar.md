@@ -1,10 +1,9 @@
 # Observability Radar
 
-The metrics pipeline and the alerting "radar" for the platform. Status: the
-kube-prometheus-stack M1 is deployed (Phase 14); the radar alerts and routing
-in this document remain `planned` as M2 (#29). See
-[architecture.md](architecture.md) for the sync-wave (60) and
-[workflow.md](workflow.md) for the prod deploy window it serves.
+The metrics pipeline, component monitors, alerting "radar" and Grafana trace/log
+correlation for the platform. Status: kube-prometheus-stack M1 (Phase 14) and M2
+(#29) are deployed; see [architecture.md](architecture.md) for the sync-wave
+(60) and [workflow.md](workflow.md) for the prod deploy window it serves.
 
 The design has no service-mesh golden-signal dependency: the selected Calico +
 WireGuard substrate authenticates node-to-node transport but exposes no
@@ -19,45 +18,98 @@ substrate telemetry, not workload SLOs. See
 graph LR
     A[Exporters/ServiceMonitors] --> P[kube-prometheus-stack Prometheus]
     P --> R[PrometheusRules]
-    R --> G[Grafana]
-    P --> AM[Alertmanager]
-    AM --> N[Notification channel]
+    R --> AM[Alertmanager]
+    AM --> W[radar-webhook receiver]
+    P --> G[Grafana]
+    G --> L[Loki]
+    G --> T[Tempo]
 ```
 
 - **kube-prometheus-stack** brings Prometheus, Grafana, Alertmanager and the
   `ServiceMonitor`/`PodMonitor`/`PrometheusRule` CRDs. It selects custom objects
   by label, not Helm values: `serviceMonitorSelectorNilUsesHelmValues: false` /
-  `ruleSelectorNilUsesHelmValues: false`, so the radar M2 objects will be picked
-  up by the `app.kubernetes.io/name` label.
-- **Radar ServiceMonitors**: component-level `ServiceMonitor`s (Envoy Gateway, Vault,
-  etc.) are designed to feed platform dashboards; the manifests are M2 (#29),
-  not part of the deployed M1 stack.
-- **Radar PrometheusRules**: the alert set described below, still M2 (#29).
+  `ruleSelectorNilUsesHelmValues: false` /
+  `podMonitorSelectorNilUsesHelmValues: false`, so radar objects in
+  `infrastructure/kube-prometheus-stack/manifests/` are picked up at wave `10`
+  inside the wave-60 Application, after the chart's CRDs at wave `0`.
+- **Radar ServiceMonitors/PodMonitors** (verified upstream endpoints, no
+  guessing):
+
+| Monitor | Namespace | Target | Port |
+| --- | --- | --- | --- |
+| `argocd-metrics` | `argocd` | `argocd-application-controller-metrics`, `argocd-repo-server-metrics` | `http-metrics` (8082 / 8083) |
+| `envoy-gateway-metrics` | `envoy-gateway-system` | `Service/envoy-gateway` (`control-plane: envoy-gateway`) | `metrics` (19001) |
+| `cnpg-cloudnative-pg` (chart) | `cloudnative-pg` | CNPG operator (`monitoring.podMonitorEnabled: true`) | `metrics` |
+| `cnpg-instances` | `data` | `cnpg.io/cluster In [postgres-app, zitadel-db]`, `cnpg.io/podRole: instance` | `metrics` (9187); relabels `cluster` |
+| `redis-operator-metrics` | `data` | `name: redis-operator` | `metrics` (8080) |
+| `redis-exporter-metrics` | `data` | `app: redis`, `app.kubernetes.io/component: metrics`, `redis_setup_type: replication`, `role: replication` | `redis-exporter` (9121) |
+
+  Vault is intentionally **not** monitored yet: its metrics listener requires an
+  unauthenticated metrics listener or a token-bearing scrape ConfigMap/Secret,
+  so enabling it is an explicit opt-in (documented decision, not an implicit
+  credential in git). CNPG `Cluster` CRs are untouched: CNPG 1.30 deprecated
+  `spec.monitoring.enablePodMonitor`, so instances are scraped by the
+  hand-written `PodMonitor` above.
 
 ## Radar alerts (as designed)
 
 Severity `info` by design: the radar **flags**, it never pages and never
-auto-syncs. Production still requires a human.
+auto-syncs. Production still requires a human. `PrometheusRule/sca-radar` in
+`observability` carries:
 
 | Alert | Fires when | Severity | Action |
 | --- | --- | --- | --- |
-| `ProdSyncPending` | a prod app is OutOfSync/pending | info | start the deploy-window review |
-| `DeploymentWindowOpen` | the prod deploy window is open | info | trigger the human go/no-go, unless tracking issues are present |
-| Tracking-issue coalescence | any tracking issue present at window open | info | block the window, resolve first |
+| `ProdSyncPending` | `argocd_app_info{name=~".*-prod",sync_status!="Synced"} == 1` for `5m` | info | start the deploy-window review |
+| `RadarCanary` | `vector(1)` (always firing) | info | canary for rule evaluation and webhook routing; distinct from the chart's `Watchdog` (`severity: none`) |
 
-Alertmanager routing lives in Vault (`secret/platform/alertmanager`,
-`useExistingSecret`), so recipients are fast-lived data editable without a PR
-(see [secrets.md](secrets.md) and the [deviations log](architecture.md#deviations-log)).
+`DeploymentWindowOpen` (window schedule) and tracking-issue coalescence (window
+block) are **future contracts**, not implemented in M2: they need a deploy-window
+source and the tracking-issue API. Alertmanager keeps root `receiver: noop` and
+routes `radar="true"` to `radar-webhook` with `group_wait: 0s`. The config is
+stored in Vault (`secret/platform/alertmanager`, `useExistingSecret`), so
+recipients are fast-lived data editable without a PR (see
+[secrets.md](secrets.md) and the [deviations log](architecture.md#deviations-log)).
+
+**Webhook contract:** `radar-webhook` POSTs Alertmanager's standard JSON payload
+(`alerts[].labels.alertname`, `status`, `startsAt`, `annotations`) to the
+configured URL. `bootstrap/seed-vault.sh` seeds the idempotent example only on
+`local`, where `bootstrap/smoke-kube-prometheus-stack.sh` deploys a temporary
+`radar-receiver` sink (`nginxinc/nginx-unprivileged:1.27-alpine`, port 8080) in
+`observability`, asserts `RadarCanary` arrives in its access log and cleans it
+up on exit. `dev`/`qa`/`prod` provision their external receiver URL out of band
+in Vault; `SEED_ROTATE=1` must never be used against those paths.
+
+## Grafana correlation
+
+`grafana.sidecar.datasources.exemplarTraceIdDestinations` links Prometheus
+exemplars with `trace_id` to Tempo (`uid: tempo`). `grafana.additionalDataSources`
+provisions:
+
+- **Loki** (`uid: loki`, `http://loki.loki.svc.cluster.local:3100`) with
+  `derivedFields` matching `traceID=(\w+)` → Tempo link (`$${__value.raw}` in
+  Helm values, escaped for Grafana provisioning).
+- **Tempo** (`uid: tempo`, `http://tempo.tempo.svc.cluster.local:3200`) with
+  `tracesToLogsV2` → Loki, `filterByTraceID: true`, ±5m window, tag mapping
+  `service.name` → `app` and `k8s.namespace.name` → `namespace`.
+
+**Application contract:** apps emit `traceID=<32-hex>` in log lines and align
+`service.name` with `app.kubernetes.io/name`; Alloy ships pod logs with the
+`app`/`namespace` labels ([infrastructure/alloy/values-base.yaml](../infrastructure/alloy/values-base.yaml))
+and does not inject `traceID`. The smoke sends an OTLP trace via `telemetrygen`,
+extracts its `traceID` from Tempo `/api/search`, emits a labelled log carrying
+that ID, and verifies both the log (Loki) and the trace (Tempo) through Grafana's
+datasource proxy.
 
 ## Status
 
 - CRDs (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`): deployed and
   `Established` with Phase 14 M1; native `node-exporter` and
   `kube-state-metrics` targets are up.
-- Radar YAML manifests: not written yet — they ship with M2 (#29), which
-  depends on the CRDs already delivered by M1.
-- The `argocd_app_info` metric (from `controller.metrics.enabled` /
-  `repoServer.metrics.enabled`) is intended to feed `ProdSyncPending`; those
-  flags are part of the ArgoCD install (Phase 0.0), but the rule is M2.
+- Radar rules, Alertmanager routing and component monitors: deployed with M2
+  (#29); `make smoke COMPONENT=kube-prometheus-stack` validates rule evaluation,
+  webhook delivery, monitor scrapes and trace/log correlation.
+- `argocd_app_info` (from `controller.metrics.enabled` /
+  `repoServer.metrics.enabled` in `argocd/install-values.yaml`) feeds
+  `ProdSyncPending`.
 - `make port-forward APP=prometheus|grafana` is the local way to reach the UI;
   Grafana and Alertmanager are also served through the platform edge with `sca-ca` TLS.

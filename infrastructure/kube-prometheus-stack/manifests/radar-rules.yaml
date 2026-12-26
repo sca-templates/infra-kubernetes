@@ -1,0 +1,37 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sca-radar
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kube-prometheus-stack
+    app.kubernetes.io/component: radar
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  groups:
+    - name: sca-radar.rules
+      rules:
+        - alert: ProdSyncPending
+          expr: argocd_app_info{name=~".*-prod",sync_status!="Synced"} == 1
+          for: 5m
+          labels:
+            severity: info
+            radar: "true"
+          annotations:
+            summary: "Prod ArgoCD application {{ $labels.name }} is {{ $labels.sync_status }}"
+            description: >-
+              Application {{ $labels.name }} (project {{ $labels.project }},
+              health {{ $labels.health_status }}) has not been Synced for 5m;
+              start the human deploy-window review.
+            runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/observability-radar.md"
+        - alert: RadarCanary
+          expr: vector(1)
+          for: 0m
+          labels:
+            severity: info
+            radar: "true"
+          annotations:
+            summary: "SCA radar canary"
+            description: "Synthetic always-firing rule that proves Prometheus rule evaluation and Alertmanager routing to the radar webhook."
+            runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/observability-radar.md"

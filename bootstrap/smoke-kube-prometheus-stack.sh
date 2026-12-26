@@ -11,8 +11,16 @@ TIMEOUT="${SMOKE_TIMEOUT:-600s}"
 POLL="${SMOKE_POLL:-5}"
 PROM_PORT="${KPS_SMOKE_PROM_PORT:-19090}"
 EDGE_PORT="${KPS_SMOKE_EDGE_PORT:-19444}"
+TEMPO_PORT="${KPS_SMOKE_TEMPO_PORT:-19082}"
 GRAFANA_HOST="${KPS_GRAFANA_HOST:-grafana.local}"
 ALERTMANAGER_HOST="${KPS_ALERTMANAGER_HOST:-alertmanager.local}"
+RADAR_RECEIVER_NAME="${KPS_RADAR_RECEIVER_NAME:-radar-receiver}"
+RADAR_SINK_PORT="${KPS_RADAR_SINK_PORT:-8080}"
+SMOKE_ID="kps-radar-$(date +%s)-$$"
+TRACE_JOB="${SMOKE_ID}-trace"
+LOG_JOB="${SMOKE_ID}-log"
+
+. "$(dirname "$0")/versions.sh"
 
 EXPECTED_CRDS=(
   prometheuses.monitoring.coreos.com
@@ -24,13 +32,17 @@ EXPECTED_CRDS=(
 
 prom_pid=""
 edge_pid=""
+tempo_pid=""
 grafana_ca=""
 alertmanager_ca=""
+RADAR_SINK_CREATED=0
 prom_pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/kps-prometheus-portforward.log"
 edge_pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/kps-edge-portforward.log"
+tempo_pf_log="${SMOKE_DIAGNOSE_DIR:-.generated}/kps-tempo-portforward.log"
 mkdir -p "$(dirname "$prom_pf_log")"
 : > "$prom_pf_log"
 : > "$edge_pf_log"
+: > "$tempo_pf_log"
 
 cleanup() {
   if [ -n "$prom_pid" ]; then
@@ -41,6 +53,14 @@ cleanup() {
     kill "$edge_pid" 2>/dev/null || true
     wait "$edge_pid" 2>/dev/null || true
   fi
+  if [ -n "$tempo_pid" ]; then
+    kill "$tempo_pid" 2>/dev/null || true
+    wait "$tempo_pid" 2>/dev/null || true
+  fi
+  if [ "$RADAR_SINK_CREATED" = "1" ]; then
+    kubectl -n "$NAMESPACE" delete deployment,service,configmap "$RADAR_RECEIVER_NAME" --ignore-not-found >/dev/null 2>&1 || true
+  fi
+  kubectl -n "$NAMESPACE" delete job "$TRACE_JOB" "$LOG_JOB" --ignore-not-found >/dev/null 2>&1 || true
   [ -n "$grafana_ca" ] && rm -f "$grafana_ca" 2>/dev/null || true
   [ -n "$alertmanager_ca" ] && rm -f "$alertmanager_ca" 2>/dev/null || true
 }
@@ -69,6 +89,12 @@ ensure_edge_port_forward() {
   fi
   kubectl -n "$PROXY_NAMESPACE" port-forward "service/${PROXY_SVC}" "${EDGE_PORT}:443" >>"$edge_pf_log" 2>&1 &
   edge_pid=$!
+}
+
+ensure_tempo_port_forward() {
+  if [ -n "${tempo_pid:-}" ] && kill -0 "$tempo_pid" 2>/dev/null; then return 0; fi
+  kubectl -n tempo port-forward service/tempo "${TEMPO_PORT}:3200" >>"$tempo_pf_log" 2>&1 &
+  tempo_pid=$!
 }
 
 wait_app() {
@@ -242,5 +268,290 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 printf '%s' "$status" | grep -q 'noop' || fail "Alertmanager config has no noop receiver"
+printf '%s' "$status" | grep -q 'radar-webhook' || fail "Alertmanager config has no radar-webhook receiver"
+printf '%s' "$status" | grep -q 'radar-receiver.observability.svc.cluster.local' || fail "Alertmanager config has no radar webhook URL"
 
-printf '[OK] smoke(kube-prometheus-stack): stack Healthy, CRDs Ready, Prometheus scraping, Grafana + Alertmanager served over sca-ca TLS\n'
+echo "── smoke(kube-prometheus-stack): radar rules evaluated"
+kubectl -n "$NAMESPACE" get prometheusrule sca-radar --no-headers >/dev/null || fail "PrometheusRule/sca-radar is missing"
+rules="$(curl -fsS "http://127.0.0.1:${PROM_PORT}/api/v1/rules" 2>/dev/null || true)"
+printf '%s' "$rules" | grep -q '"name":"ProdSyncPending"' || fail "rule ProdSyncPending is not loaded"
+printf '%s' "$rules" | grep -q '"name":"RadarCanary"' || fail "rule RadarCanary is not loaded"
+for attempt in $(seq 1 60); do
+  alerts="$(curl -fsS --get --data-urlencode 'query=ALERTS{alertname="RadarCanary"}' \
+    "http://127.0.0.1:${PROM_PORT}/api/v1/query" 2>/dev/null || true)"
+  if printf '%s' "$alerts" | grep -q '"result":\[{'; then break; fi
+  [ "$attempt" -eq 60 ] && fail "RadarCanary did not fire in Prometheus"
+  sleep 2
+done
+
+echo "── smoke(kube-prometheus-stack): component monitors scraped"
+for job in observability/argocd-metrics observability/envoy-gateway-metrics \
+  cloudnative-pg/cnpg-cloudnative-pg observability/cnpg-instances \
+  observability/redis-operator-metrics observability/redis-exporter-metrics; do
+  found=0
+  for attempt in $(seq 1 60); do
+    result="$(curl -fsS --get --data-urlencode "query=up{job=\"${job}\"} == 1" \
+      "http://127.0.0.1:${PROM_PORT}/api/v1/query" 2>/dev/null || true)"
+    if printf '%s' "$result" | grep -q '"result":\[{'; then found=1; break; fi
+    sleep 2
+  done
+  [ "$found" = "1" ] || fail "no up target for radar job=${job}"
+  echo "  job=${job} up"
+done
+
+echo "── smoke(kube-prometheus-stack): ephemeral radar webhook sink"
+kubectl -n "$NAMESPACE" apply -f - <<EOF >/dev/null
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ${RADAR_RECEIVER_NAME}
+  namespace: ${NAMESPACE}
+data:
+  default.conf: |
+    log_format radar '\$remote_addr - \$status "\$request" \$request_body';
+    server {
+      listen 8080;
+      client_body_in_single_buffer on;
+      client_body_buffer_size 1m;
+      access_log /dev/stdout radar;
+      location / {
+        return 200 "ok\n";
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${RADAR_RECEIVER_NAME}
+  namespace: ${NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ${RADAR_RECEIVER_NAME}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ${RADAR_RECEIVER_NAME}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ${RADAR_RECEIVER_NAME}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: ${RADAR_RECEIVER_IMAGE}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: nginx-conf
+          configMap:
+            name: ${RADAR_RECEIVER_NAME}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${RADAR_RECEIVER_NAME}
+  namespace: ${NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ${RADAR_RECEIVER_NAME}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ${RADAR_RECEIVER_NAME}
+  ports:
+    - name: http
+      port: ${RADAR_SINK_PORT}
+      targetPort: http
+      protocol: TCP
+EOF
+RADAR_SINK_CREATED=1
+kubectl -n "$NAMESPACE" rollout status "deployment/${RADAR_RECEIVER_NAME}" --timeout="$TIMEOUT" >/dev/null
+notified=0
+for attempt in $(seq 1 60); do
+  if kubectl -n "$NAMESPACE" logs "deployment/${RADAR_RECEIVER_NAME}" --tail=200 2>/dev/null \
+      | grep -q 'RadarCanary'; then
+    notified=1
+    break
+  fi
+  sleep 2
+done
+[ "$notified" = "1" ] || fail "Alertmanager did not deliver RadarCanary to the radar webhook sink"
+
+echo "── smoke(kube-prometheus-stack): Grafana correlation config"
+datasources="$(curl "${grafana_curl[@]}" -u "$basic" \
+  "https://${GRAFANA_HOST}:${EDGE_PORT}/api/datasources" 2>/dev/null || true)"
+for needle in '"uid":"loki"' '"uid":"tempo"' 'derivedFields' 'tracesToLogsV2' 'exemplarTraceIdDestinations'; do
+  printf '%s' "$datasources" | grep -q "$needle" || fail "Grafana datasources missing ${needle}"
+done
+
+echo "── smoke(kube-prometheus-stack): send OTLP trace (job ${TRACE_JOB})"
+kubectl -n "$NAMESPACE" apply -f - <<EOF >/dev/null
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${TRACE_JOB}
+  namespace: ${NAMESPACE}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: telemetrygen
+          image: ${TEMPO_TELEMETRYGEN_IMAGE}
+          args:
+            - traces
+            - --otlp-endpoint=tempo.tempo.svc.cluster.local:4317
+            - --otlp-insecure
+            - --traces=1
+            - --service=${SMOKE_ID}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+EOF
+kubectl -n "$NAMESPACE" wait --for=condition=complete "job/${TRACE_JOB}" --timeout=120s >/dev/null || {
+  echo "FAIL: telemetrygen Job ${TRACE_JOB} did not complete" >&2
+  kubectl -n "$NAMESPACE" logs "job/${TRACE_JOB}" --tail=120 >&2 2>/dev/null || true
+  exit 1
+}
+
+echo "── smoke(kube-prometheus-stack): port-forward tempo/tempo ${TEMPO_PORT}:3200"
+for _ in $(seq 1 60); do
+  ensure_tempo_port_forward
+  if curl -fsS -o /dev/null "http://127.0.0.1:${TEMPO_PORT}/ready" 2>/dev/null; then break; fi
+  sleep 1
+done
+
+trace_id=""
+for attempt in $(seq 1 60); do
+  search="$(curl -fsS -G --data-urlencode "q={resource.service.name=\"${SMOKE_ID}\"}" \
+    "http://127.0.0.1:${TEMPO_PORT}/api/search" 2>/dev/null || true)"
+  trace_id="$(printf '%s' "$search" | grep -oE '"traceID":"[a-f0-9]{32}"' | head -1 | cut -d'"' -f4 || true)"
+  [ -n "$trace_id" ] && break
+  sleep 2
+done
+[ -n "$trace_id" ] || fail "trace for service=${SMOKE_ID} not found in Tempo"
+
+echo "── smoke(kube-prometheus-stack): emit correlated log (job ${LOG_JOB})"
+kubectl -n "$NAMESPACE" apply -f - <<EOF >/dev/null
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${LOG_JOB}
+  namespace: ${NAMESPACE}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ${SMOKE_ID}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: logger
+          image: ${ALLOY_SMOKE_LOGGER_IMAGE}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - 'echo "smoke traceID=${trace_id} service.name=${SMOKE_ID}"'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 0
+              memory: 0
+            limits:
+              cpu: 100m
+              memory: 64Mi
+EOF
+kubectl -n "$NAMESPACE" wait --for=condition=complete "job/${LOG_JOB}" --timeout=120s >/dev/null || {
+  echo "FAIL: log Job ${LOG_JOB} did not complete" >&2
+  kubectl -n "$NAMESPACE" logs "job/${LOG_JOB}" --tail=120 >&2 2>/dev/null || true
+  exit 1
+}
+
+echo "── smoke(kube-prometheus-stack): traceID=${trace_id} in Loki and Tempo via Grafana proxy"
+found_log=0
+for attempt in $(seq 1 60); do
+  now_ns="$(date +%s)000000000"
+  start_ns="$(( $(date +%s) - 600 ))000000000"
+  log_result="$(curl "${grafana_curl[@]}" -u "$basic" -G \
+    --data-urlencode "query={app=\"${SMOKE_ID}\"}" \
+    --data-urlencode "start=${start_ns}" \
+    --data-urlencode "end=${now_ns}" \
+    --data-urlencode "limit=100" \
+    "https://${GRAFANA_HOST}:${EDGE_PORT}/api/datasources/proxy/uid/loki/loki/api/v1/query_range" 2>/dev/null || true)"
+  if printf '%s' "$log_result" | grep -q "traceID=${trace_id}"; then
+    found_log=1
+    break
+  fi
+  sleep 2
+done
+[ "$found_log" = "1" ] || fail "log with traceID=${trace_id} not found in Loki via Grafana proxy"
+
+trace_result="$(curl "${grafana_curl[@]}" -u "$basic" \
+  "https://${GRAFANA_HOST}:${EDGE_PORT}/api/datasources/proxy/uid/tempo/api/traces/${trace_id}" 2>/dev/null || true)"
+printf '%s' "$trace_result" | grep -q "${trace_id}" || fail "trace ${trace_id} not returned by Tempo via Grafana proxy"
+
+printf '[OK] smoke(kube-prometheus-stack): stack Healthy, CRDs Ready, Prometheus scraping, radar rules/routing/sink, component monitors, Grafana correlation and sca-ca TLS verified\n'

@@ -73,7 +73,7 @@ live under `infrastructure/<component>/` + `envs/<env>/`.
 | NACK | `nats` | nats/nack | JetStream controller (Stream/Consumer CRDs); optional per env | — | **deployed** (NATS migration C1–C4) |
 | Redis | `data` | `RedisReplication` CR | Cache | [infra-redis](https://github.com/sca-templates/infra-redis) | **deployed** (Phase 12) |
 | Zitadel | `zitadel` | zitadel/zitadel (h2c behind Envoy Gateway TLS) | OIDC IdP (ADR-004 E1/E2); edge via Gateway API | — | **deployed** (E1/E2 validated, Envoy Gateway) |
-| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager (M1) | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1; radar M2 #29 planned) |
+| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | Metrics + Grafana + Alertmanager + observability radar | [infra-prometheus](https://github.com/sca-templates/infra-prometheus) | **deployed** (Phase 14 M1/M2) |
 | Loki | `loki` | grafana-community/loki | Log aggregation | [infra-loki](https://github.com/sca-templates/infra-loki) | **deployed** (Phase 15 M1) |
 | Alloy | `observability` | grafana/alloy | Ships pod logs to Loki | — | **deployed** (Phase 15 M2) |
 | Tempo | `tempo` | grafana-community/tempo | Distributed tracing (OTLP), monolithic (no Kafka) | [infra-tempo](https://github.com/sca-templates/infra-tempo) | **deployed** (Phase 16) |

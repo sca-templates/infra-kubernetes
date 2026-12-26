@@ -29,9 +29,9 @@ linkerd-crds, a CRD-only mesh base that was removed in D4 after the CNI-native
 mTLS cutover. **Phase 5** lands CloudNativePG — the
 PostgreSQL operator — at wave -10 in the `cloudnative-pg` namespace: chart
 pinned 0.29.0 (operator 1.30.0), cluster-wide watch (`config.clusterWide`) so
-the datastores can run in `data` at Phase 10; monitoring stayed off until the
-Phase 14 CRDs landed, and component monitors remain in radar M2 (#29), with
-the 11 `postgresql.cnpg.io` CRDs all `Established`. **Phase 7** lands
+the datastores can run in `data` at Phase 10; `monitoring.podMonitorEnabled`
+is on (operator PodMonitor) and the CNPG instance PodMonitor lands with radar M2
+(#29), with the 11 `postgresql.cnpg.io` CRDs all `Established`. **Phase 7** lands
 redis-operator — the Redis operator — at wave
 -10 in the `data` namespace (shared with the datastores it will manage, unlike
 the dedicated `cloudnative-pg` namespace): chart pinned 0.26.1
@@ -93,7 +93,7 @@ master group `mymaster`). Images are pinned to `quay.io/opstree/redis:v7.4.11`,
 `quay.io/opstree/redis-sentinel:v7.4.11` and `quay.io/opstree/redis-exporter:v1.44.0`.
 The password is projected by ESO from `secret/redis/<env>` into `redis-password` and
 consumed through `kubernetesConfig.redisSecret`; persistence is AOF on a PVC, the
-exporter is enabled now (component PodMonitor remains in radar M2 #29), and qa/prod add PDB + preferred
+exporter is enabled now (operator + exporter monitors land with radar M2 #29), and qa/prod add PDB + preferred
 anti-affinity. Like postgres-app, the CRs ship through a **dedicated
 `Application` per environment** (`argocd/redis-<env>.yaml`, `directory.include:
 "*-<env>.yaml"`); `make smoke COMPONENT=redis` waits for the ExternalSecret and
@@ -144,19 +144,25 @@ C3, taking their CRs, dedicated Applications, values and smokes with them.
 cluster-wide watch) and `make smoke COMPONENT=nats` (JetStream enabled, zero
 streams) are the convergence gates.
 
-**Phase 14 M1 (kube-prometheus-stack).** The stack is deployed at wave `60`
+**Phase 14 M1/M2 (kube-prometheus-stack).** The stack is deployed at wave `60`
 in `observability` from chart `prometheus-community/kube-prometheus-stack`
 `94.2.0` across all four envs, with official image pins and cert-manager-issued
 operator webhook certificates. `ServiceMonitor`, `PodMonitor` and
-`PrometheusRule` CRDs are `Established` and Prometheus selects all such objects,
-but M1 scrapes native component targets only; radar rules and component
-exporter monitors are M2 (#29). Grafana admin credentials and the noop
+`PrometheusRule` CRDs are `Established` and Prometheus selects all such objects;
+M2 (#29) adds `PrometheusRule/sca-radar` (`ProdSyncPending`, `RadarCanary`) at
+wave `10`, component monitors for ArgoCD, Envoy Gateway, CNPG operator + instances
+and Redis operator + exporter, Alertmanager routing (`noop` root, `radar="true"`
+→ `radar-webhook` via `secret/platform/alertmanager`, seeded idempotently only on
+`local`; dev/qa/prod external URL out of band), and Grafana Loki/Tempo correlation
+(`tracesToLogsV2`, `derivedFields`, exemplars). Grafana admin credentials and
 Alertmanager config are projected by ESO and the two UIs are served through
 legacy edge gateway at `https://grafana.local` and `https://alertmanager.local` with `sca-ca`
 leaves. The gradient is 1/1/1 in local and dev, 2/3/2 in qa and 2/3/3 in prod
 (Prometheus/Alertmanager/Grafana) with PDBs + preferred anti-affinity in
 qa/prod, 2Gi/5Gi/10Gi/20Gi Prometheus PVCs and minimal local resources;
-`make smoke COMPONENT=kube-prometheus-stack` is green.
+`make smoke COMPONENT=kube-prometheus-stack` (M1 green; M2 extended locally,
+pending the user's live gate) covers rule evaluation, webhook delivery,
+monitor scrapes and trace/log correlation.
 
 **Phase 15 (Loki + Alloy).** Loki runs as a monolithic
 `grafana-community/loki` `21.6.4` release (upstream `3.7.11`) in namespace
@@ -172,7 +178,7 @@ smokes push a log line with `curl` and query it from a pinned `logcli` Job
 (`loki`), then emit a fresh cross-namespace pod log and query it back (`alloy`);
 both component smokes are green on the fresh local EKS substrate.
 
-**Phase 16 (Tempo).** Deployed via ApplicationSet entry `tempo` (chart `grafana-community/tempo` `3.2.1`, image `grafana/tempo:3.1.1`, namespace `tempo`, wave `60`) across all four envs with OTLP gRPC/HTTP receivers enabled and monolithic/single-binary mode (no Kafka). Base retention is `24h` (enforced by chart 3.2.x). `local` uses ephemeral local persistence for smoke/round-trip validation with a `10m` CPU request (`250m` limit) so the transient smoke Jobs stay schedulable on the single node; `dev`/`qa`/`prod` set persistence sizes and larger requests (durable object storage backends remain environment-specific/TBD). Smoke: `make smoke COMPONENT=tempo` (send trace via `telemetrygen`, query `GET /api/search`). Grafana datasource/correlation wiring remains follow-up (#29); the `tempo-distributed` profile is deferred until a documented trigger (sustained ~25–35 MB/s ingestion, HA/multi-zone, or memory pressure; requires Kafka-compatible storage).
+**Phase 16 (Tempo).** Deployed via ApplicationSet entry `tempo` (chart `grafana-community/tempo` `3.2.1`, image `grafana/tempo:3.1.1`, namespace `tempo`, wave `60`) across all four envs with OTLP gRPC/HTTP receivers enabled and monolithic/single-binary mode (no Kafka). Base retention is `24h` (enforced by chart 3.2.x). `local` uses ephemeral local persistence for smoke/round-trip validation with a `10m` CPU request (`250m` limit) so the transient smoke Jobs stay schedulable on the single node; `dev`/`qa`/`prod` set persistence sizes and larger requests (durable object storage backends remain environment-specific/TBD). Smoke: `make smoke COMPONENT=tempo` (send trace via `telemetrygen`, query `GET /api/search`). Grafana datasource/correlation wiring landed in radar M2 (#29); the `tempo-distributed` profile is deferred until a documented trigger (sustained ~25–35 MB/s ingestion, HA/multi-zone, or memory pressure; requires Kafka-compatible storage).
 
 **Linkerd replacement (D0–D5 complete).** The
 static inventory and option evaluation are complete in
@@ -199,7 +205,7 @@ mTLS.
 | Fact | Value |
 | --- | --- |
 | Repository | `infra-kubernetes` (local, fully-local git serve; published to GitHub before promotion) |
-| Deployed components | ArgoCD (bootstrap), cert-manager (Phase 1), Vault (Phase 2), external-secrets (Phase 3), cloudnative-pg (Phase 5), plugin-barman-cloud (#121), redis-operator (Phase 7), legacy edge gateway (Phase 8), postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12), Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4, idle, optional per env), kube-prometheus-stack (Phase 14 M1; radar M2 #29 planned), Loki (Phase 15 M1), Alloy (Phase 15 M2), Velero (Phase 18; backup layer expanded in Phase B, live restore-validated 2026-11-14) |
+| Deployed components | ArgoCD (bootstrap), cert-manager (Phase 1), Vault (Phase 2), external-secrets (Phase 3), cloudnative-pg (Phase 5), plugin-barman-cloud (#121), redis-operator (Phase 7), legacy edge gateway (Phase 8), postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12), Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4, idle, optional per env), kube-prometheus-stack (Phase 14 M1/M2), Loki (Phase 15 M1), Alloy (Phase 15 M2), Velero (Phase 18; backup layer expanded in Phase B, live restore-validated 2026-11-14) |
 | `platform-root-local` | not used — `local` runs no services, so there is no root Application; `make bootstrap ENV=local` seeds the catalog wiring (`apps-local` + `messaging-local` + `envoy/edge local (historical ref)` + `postgres-app-local` + `redis-local` + `zitadel-local`) host-side |
 | `platform-local` ApplicationSet | present, ten mandatory elements (`cert-manager` wave -20, `external-secrets` + `cloudnative-pg` + `redis-operator` wave -10, `vault` wave 0, `plugin-barman-cloud` wave 10, `kube-prometheus-stack` + `loki` wave 60, `alloy` wave 70, `velero` wave 80) |
 | `messaging-local` ApplicationSet | present, optional `nats` (wave 40) + `nack` (wave 50) generated by the git files generator over `argocd/messaging/local/*.yaml`; remove the two descriptors for SNS/SQS mode |
@@ -239,7 +245,7 @@ mTLS.
 | 3 | **OpenSSF Best Practices badge — silver blocked** | All silver criteria are met except `contributors_unassociated` and `bus_factor` (≥2): the project has a single maintainer (`CODEOWNERS` = `@Santiago1010`) | Achieved once a second **unassociated** contributor joins and is reflected in `CODEOWNERS` + `.github/GOVERNANCE.md`; passing badge is already achievable (see [.github/GOVERNANCE.md](../.github/GOVERNANCE.md), [docs/ci-cd.md](ci-cd.md)) |
 | 4 | **OpenSSF Best Practices badge — gold blocked** | Beyond the silver gaps, gold requires `two_person_review` (≥50% of changes reviewed by someone other than the author), which is unrealisable while there is a single maintainer; all other gold criteria are Met or N/A (see [.github/SECURITY.md](../.github/SECURITY.md) security review, SPDX + copyright headers per source file) | Unblocked together with silver once a second, **unassociated** reviewer/maintainer exists; `two_person_review` then requires an explicit second reviewer on gold PRs |
 | 5 | **NATS JetStream is idle and unauthenticated** | The ready-but-idle tier ships no `Stream`/`Consumer` CRs and no client auth; the server is reachable only in-cluster (`nats.data.svc.cluster.local:4222`). The `secret/messaging/<env>` contract exists, but no consumer uses it yet | Add NATS accounts/credentials with the first consumer, wire them through ESO and extend the contract; see [ADR-005](adr/adr-005-kafka-to-nats-jetstream.md) and [messaging.md](messaging.md) |
-| 6 | **No service-mesh L7 features or golden signals** | The CNI substrate provides authenticated node-to-node transport only; there is no workload identity, retry/timeout/traffic split or mesh request metrics. Phase 14 M1 monitors native targets only | Requires a separate ADR before reintroducing a mesh or L7 observability; see [ADR-008](adr/adr-008-cni-native-mtls.md) and [observability-radar.md](observability-radar.md) |
+| 6 | **No service-mesh L7 features or golden signals** | The CNI substrate provides authenticated node-to-node transport only; there is no workload identity, retry/timeout/traffic split or mesh request metrics. Phase 14 M1/M2 monitors native component targets only (no mesh L7 metrics) | Requires a separate ADR before reintroducing a mesh or L7 observability; see [ADR-008](adr/adr-008-cni-native-mtls.md) and [observability-radar.md](observability-radar.md) |
 
 ## Intentional exclusions
 

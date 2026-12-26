@@ -356,13 +356,19 @@ else
   echo "  (expected) secret/cnpg/${ENV}, secret/vault-snapshot/${ENV} and secret/loki/${ENV} are provisioned out of band"
 fi
 
-# Alertmanager config seed only runs once its source lands (Phase 14); until
-# then it is skipped so the script stays idempotent and phase-agnostic.
+# Alertmanager routing config: local/CI seeds the example (whose radar-webhook
+# points at the ephemeral in-cluster sink created by the smoke), idempotently.
+# dev/qa/prod must provision their own external webhook URL out of band; never
+# rotate those paths with SEED_ROTATE=1.
 ALERTMANAGER_CONFIG_SRC="infrastructure/kube-prometheus-stack/alertmanager.config.example.yaml"
-if [ -f "$ALERTMANAGER_CONFIG_SRC" ]; then
-  vault_exec kv put secret/platform/alertmanager config="$(cat "$ALERTMANAGER_CONFIG_SRC")" >/dev/null
+if [ "$ENV" = "local" ]; then
+  if [ -f "$ALERTMANAGER_CONFIG_SRC" ]; then
+    kv_seed secret/platform/alertmanager config="$(cat "$ALERTMANAGER_CONFIG_SRC")"
+  else
+    echo "  (skipped) Alertmanager seed: ${ALERTMANAGER_CONFIG_SRC} is missing"
+  fi
 else
-  echo "  (skipped) Alertmanager seed: ${ALERTMANAGER_CONFIG_SRC} arrives in Phase 14"
+  echo "  (expected) secret/platform/alertmanager is provisioned out of band with the ${ENV} radar webhook URL"
 fi
 
 echo "Vault initialized, unsealed and seeded. Init material remains in ${SECRETS_DIR}."
