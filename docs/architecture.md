@@ -7,7 +7,7 @@ sync-waves, namespaces, the secret flow and the environment model. This is a
 cloudnative-pg (Phase 5), redis-operator (Phase 7), Envoy Gateway/Edge (replaced legacy gateway),
 postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
 Zitadel (ADR-004 E1/E2), NATS/NACK (ADR-005),
-kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16)
+kube-prometheus-stack (Phase 14 M1/M2), Loki/Alloy (Phase 15), Tempo (Phase 16)
 and Velero (Phase 18) are deployed.
 For how changes *flow* through the platform, see
 [workflow.md](workflow.md); for
@@ -99,7 +99,7 @@ cloudnative-pg (Phase 5), plugin-barman-cloud (#121), redis-operator (Phase 7),
 Envoy Gateway/Edge (replaced legacy gateway),
 postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
 Zitadel (ADR-004 E1/E2), NACK/NATS (NATS migration C1–C4),
-kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16)
+kube-prometheus-stack (Phase 14 M1/M2), Loki/Alloy (Phase 15), Tempo (Phase 16)
 and Velero (Phase 18) are deployed.
 
 **Services are not part of this catalog.** They are registered in
@@ -121,7 +121,7 @@ their own repositories — see
 | nack (JetStream controller) | `nats` | nats/nack | 50 | — | deployed (NATS migration C1–C4; optional per env) |
 | redis (CR) | `data` | `RedisReplication` CR | 40 | 12 | deployed (Phase 12) |
 | zitadel (+ edge) | `zitadel` | zitadel/zitadel (h2c behind Envoy Gateway) | 50 | — (ADR-004 E1/E2) | deployed (E1/E2 validated) |
-| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1; radar M2 #29 planned) |
+| kube-prometheus-stack | `observability` | prometheus-community/kube-prometheus-stack | 60 | 14 | deployed (Phase 14 M1/M2) |
 | loki | `loki` | grafana-community/loki | 60 | 15 | deployed (Phase 15 M1) |
 | alloy | `observability` | grafana/alloy | 70 | 15 | deployed (Phase 15 M2) |
 | tempo | `tempo` | grafana-community/tempo | 60 | 16 | deployed (Phase 16) |
@@ -136,8 +136,8 @@ Notes:
   redis-operator (Phase 7), Envoy Gateway/Edge (replaced legacy gateway),
   postgres-app/zitadel-db (Phase 10 + ADR-004), Redis (Phase 12),
   Zitadel (ADR-004 E1/E2), NATS/NACK (NATS migration C1–C4),
-  kube-prometheus-stack (Phase 14 M1), Loki/Alloy (Phase 15), Tempo (Phase 16) and Velero
-  (Phase 18) are deployed; the KPS radar M2 (#29) remains planned.
+  kube-prometheus-stack (Phase 14 M1/M2), Loki/Alloy (Phase 15), Tempo (Phase 16) and Velero
+  (Phase 18) are deployed; KPS radar M2 (#29) is implemented (live smoke gate pending).
   The CNPG scheduled backups and Vault Raft snapshot CronJob are **backup
   resources**, not separate catalog components; they are described in
   [backups.md](backups.md) and tracked in `status.md`. The column is flipped
@@ -148,7 +148,7 @@ Notes:
   the `ObjectStore` CRD and the pinned sidecar image; the per-environment
   `ObjectStore` CRs live with the datastore manifests in `postgres-app` at
   wave 20, and the `Cluster`s reference them at wave 30.
-- `tempo` is Helm chart `grafana-community/tempo` (`3.2.1`; image `grafana/tempo:3.1.1`) deployed via the `ApplicationSet` (wave 60, namespace `tempo`). It runs monolithic/single-binary (no Kafka) with OTLP receivers (gRPC/HTTP) enabled in base values and `tempo.retention: 24h` (enforced by chart 3.2.x). `local` uses ephemeral local storage for round-trip validation (not durable), while `dev`/`qa`/`prod` overlays set persistence sizes (object storage backends are environment-specific and may be configured later). The `local` CPU request stays at `10m` (limit `250m`): the single-node substrate has ~1930m allocatable and the catalog consumes almost all of it, so a larger request would leave the transient smoke Jobs (Vault raft snapshot, `telemetrygen`) unschedulable. Grafana correlation remains follow-up (#29); the distributed profile is deferred until a documented trigger. See `infrastructure/tempo/README.md`.
+- `tempo` is Helm chart `grafana-community/tempo` (`3.2.1`; image `grafana/tempo:3.1.1`) deployed via the `ApplicationSet` (wave 60, namespace `tempo`). It runs monolithic/single-binary (no Kafka) with OTLP receivers (gRPC/HTTP) enabled in base values and `tempo.retention: 24h` (enforced by chart 3.2.x). `local` uses ephemeral local storage for round-trip validation (not durable), while `dev`/`qa`/`prod` overlays set persistence sizes (object storage backends are environment-specific and may be configured later). The `local` CPU request stays at `10m` (limit `250m`): the single-node substrate has ~1930m allocatable and the catalog consumes almost all of it, so a larger request would leave the transient smoke Jobs (Vault raft snapshot, `telemetrygen`) unschedulable. Grafana correlation landed with radar M2 (#29); the distributed profile is deferred until a documented trigger. See `infrastructure/tempo/README.md`.
 - `postgres-app` is a **dedicated raw `Application` per environment** (not in
   the `ApplicationSet` generator list) and owns two CNPG `Cluster`s in `data`:
   `postgres-app` (application database, `app`/`app`) and `zitadel-db`
@@ -289,8 +289,10 @@ Key relationships:
   local bucket Job runs as a Velero `PreSync` hook. See
   [backups.md](backups.md).
 - **kube-prometheus-stack (wave 60) before the radar** — M1 ships the
-  `ServiceMonitor`, `PodMonitor` and `PrometheusRule` CRDs and native scrapes.
-  The radar M2 design is in [observability-radar.md](observability-radar.md).
+  `ServiceMonitor`, `PodMonitor` and `PrometheusRule` CRDs and native scrapes;
+  M2 adds `PrometheusRule/sca-radar` and the component monitors at wave `10`
+  inside the wave-60 Application. The radar design is in
+  [observability-radar.md](observability-radar.md).
 
 ## Secret flow
 
@@ -326,7 +328,7 @@ Full inventory and runbooks: [secrets.md](secrets.md).
 | `data` | Datastores: postgres-app, zitadel-db, NATS JetStream, Redis — plus the redis-operator (Phase 7) |
 | `nats` | NACK JetStream controller |
 | `zitadel` | OIDC identity provider (ADR-004 E1/E2, h2c behind Envoy Gateway) |
-| `observability` | Metrics + Grafana + Alertmanager (Phase 14 M1) and Alloy pod-log collection (Phase 15 M2) |
+| `observability` | Metrics + Grafana + Alertmanager (Phase 14 M1/M2) and Alloy pod-log collection (Phase 15 M2) |
 | `loki` | Log aggregation (Phase 15 M1; named after the chart, unlike the observability ns) |
 | `tempo` | Distributed tracing |
 | `velero` | Cluster backup/restore (local: Floci S3) |
@@ -391,7 +393,7 @@ as each component lands; the log always explains *why*, never just *what*.
 | Messaging toggle (NATS/NACK) | A dedicated `argocd/messaging-<env>.yaml` `ApplicationSet` (git files generator over `argocd/messaging/<env>/*.yaml`) owns the optional NATS/NACK Applications; the descriptors exist in NATS mode and are removed for SNS/SQS mode. The app template sets `resources-finalizer.argocd.argoproj.io`, so removing a descriptor deletes the Application and its resources. The per-env values overlays (`envs/<env>/{nats,nack}.yaml`) remain in both modes | The platform list generator cannot express "this component is optional per environment". A git files generator is declarative and needs no values-flag conditionals: the file set in git *is* the mode. Keeping the values overlays makes switching back a descriptor-only change, while the finalizer guarantees SNS/SQS mode leaves no NATS pods behind (the idle tier has no data worth preserving). The app names stay `nats-<env>`/`nack-<env>`, so the existing smokes and catalog discovery are unchanged. Vault's `secret/messaging/<env>` is the runtime contract (`mode` + endpoints); the descriptor set is the deployment gate |
 | Messaging contract | `secret/messaging/<env>` is the single KV-v2 contract: `mode` (`nats`/`sns-sqs`), `nats_url`, and the SNS/SQS coordinates (`sns_topic_arn`, `sqs_queue_url`, `aws_region`, optional endpoint/credentials). `bootstrap/seed-vault.sh` seeds local `mode=nats`; external environments provision the path out of band | Consumers must switch backends without code changes, and Vault is the secrets SSOT. A per-service copy would drift; a platform ConfigMap would not carry credentials. Keeping the contract in Vault lets every service project it with its own ESO scope. No consumer exists yet, so the idle tier remains unauthenticated |
 | Linkerd removal (D4; docs closed D5) | Linkerd CRDs, control plane, identity PKI, smokes, service-template annotation and repository wiring were removed after the Calico `v3.31.7` + WireGuard D2/D3 gates | The CNI substrate now provides authenticated node-to-node transport; service-mesh golden signals and L7 features are consciously dropped (ADR-008/ADR-009). The removed committed trust anchor also eliminates the former `.gitleaks.toml` exception |
-| Loki + Alloy (Phase 15) | Loki runs as a monolithic `grafana-community/loki` `21.6.4` release at wave 60 with S3 backend credentials injected by ESO from `secret/loki/<env>` through `-config.expand-env=true`; Alloy uses `loki.source.kubernetes` (API read, no host-path log mounts) at wave 70 with cluster labels from `ALLOY_CLUSTER`. The local `loki` bucket is created by the Floci buckets Job; dev/qa/prod buckets are provisioned out of band | The community chart owns the pinned upstream server image and schema defaults, so the platform pins `loki.image.*` rather than the chart's `defaults.image.*`. Env-expanded placeholders keep credentials in Vault while the chart still renders one values file across all envs. Alloy needs Loki reachable before it ships logs, so its wave is 10 above Loki's; API discovery avoids privileged host mounts on the single-node local substrate. Grafana's Loki datasource is intentionally deferred to the observability radar, so Phase 15 proves ingestion and query with the pinned `logcli` image instead of a UI dependency |
+| Loki + Alloy (Phase 15) | Loki runs as a monolithic `grafana-community/loki` `21.6.4` release at wave 60 with S3 backend credentials injected by ESO from `secret/loki/<env>` through `-config.expand-env=true`; Alloy uses `loki.source.kubernetes` (API read, no host-path log mounts) at wave 70 with cluster labels from `ALLOY_CLUSTER`. The local `loki` bucket is created by the Floci buckets Job; dev/qa/prod buckets are provisioned out of band | The community chart owns the pinned upstream server image and schema defaults, so the platform pins `loki.image.*` rather than the chart's `defaults.image.*`. Env-expanded placeholders keep credentials in Vault while the chart still renders one values file across all envs. Alloy needs Loki reachable before it ships logs, so its wave is 10 above Loki's; API discovery avoids privileged host mounts on the single-node local substrate. Grafana's Loki datasource is provisioned by the observability radar M2, while Phase 15 proved ingestion and query with the pinned `logcli` image instead of a UI dependency |
 | ESO | Short `refreshInterval` (~5 min) in local | Avoids the ExternalSecret wedge that wedged the previous attempt; restarts only ever manual after bootstrap |
 | Vault | `local` runs the **full HA raft trio** (`server.ha.replicas: 3`) rather than the "1 replica local" profile the pre-Phase-2 docs implied; each env overlay now declares `server.ha.replicas` explicitly (local/qa/prod = 3, dev = 1), and `replicaCount` (a no-op for raft HA) is dropped | The user keeps HA in local on purpose: the raft quorum + standby→leader redirect (`vault-active`) must be exercised on the same path the smoke and qa/prod exercise, so `make smoke COMPONENT=vault` validates real HA, not a single-node special case; dev stays single-node to keep the shared integration light |
 | Vault | The jetstack `hashicorp/vault` chart defaults to `global.tlsDisable: true`, which injects plain-http probe addresses that break against the TLS listener; we set `global.tlsDisable: false` and add `retry_join` with `leader_ca_cert_file` in the raft storage block | The chart ships no `retry_join` and no HTTPS probe wiring; without these the readiness probe (`vault status`) spoke HTTP to an HTTPS listener and the raft peers failed to join (`certificate signed by unknown authority` until the CA file was passed) |
@@ -419,6 +421,7 @@ as each component lands; the log always explains *why*, never just *what*.
 
 | Vault Raft snapshots | A dedicated `Application` per environment (`vault-backup-<env>`, wave 90) owns the CronJob and credentials; the shared ServiceAccount and upload script live in the Vault Application. The CronJob validates the snapshot with `vault operator raft snapshot inspect` before uploading and applies age-based retention. The `local` snapshot init container requests `10m` CPU (limit `500m`); `dev`/`qa`/`prod` keep `50m`. | Raft snapshots are the authoritative Vault restore path and are complementary to Velero. The dedicated app keeps the Vault-dependent `ExternalSecret` and Job out of the Vault chart's health gate; the CronJob is dormant until its schedule or a smoke triggers it, so a sealed Vault cannot deadlock the initial sync. The Kubernetes-auth role/policy is seeded by `bootstrap/seed-vault.sh` and the smoke forces an ESO refresh after seeding. The `local` request is lowered because the single-node substrate's request budget is nearly fully allocated; the Job must still schedule when the catalog is converged. |
 | Backup bucket bootstrap (local) | The `floci-buckets` Job creates `velero`, `cnpg-backups`, and `vault-snapshots` as a Velero `PreSync` hook; the local probe retries DNS/S3 readiness with a 1 CPU limit, keeps the AWS CLI error and fails closed when the endpoint exists but never answers, while external environments skip it when Floci is absent. The Job declares explicit zero requests (Kubernetes otherwise defaults requests to limits) with kube-linter exemptions and a checkov baseline entry for the two request checks, and tolerates the control-plane taint | Floci has no pre-created buckets, and the Velero Job already owns the local object-store bootstrap. The single-node local profile can have its CPU request budget fully allocated; omitting requests would make Kubernetes copy the limits (200m/128Mi) and leave the Job Pending. The explicit zero requests keep it schedulable while the limits still cap usage; the `unset-cpu-requirements`/`unset-memory-requirements` checks are suppressed with a rationale and the matching checkov request checks are baselined. The tolerations cover a control-plane-only emulated node. CNPG retries WAL/base-backup uploads until the bucket exists; the restore smoke waits for `ContinuousArchiving=True` before asserting, so a short bucket race is absorbed. The Vault smoke also waits for `floci-buckets` to complete before triggering the Raft snapshot, because the dedicated `vault-backup-<env>` Application can be ready before Velero's first sync finishes. The probe retries local DNS and S3 readiness with a 20s per-attempt timeout and keeps the last AWS CLI error; the host-side `wait_for_s3` gate and the `smoke-ci.sh` cloud preflight prove the endpoint before ArgoCD runs the hook. External buckets are created out of band. |
+| kube-prometheus-stack M2 (radar + correlation, #29) | `PrometheusRule/sca-radar` and the component `ServiceMonitor`/`PodMonitor` objects live as raw manifests at wave `10` inside the wave-60 Application (chart CRDs at wave `0`); Alertmanager config stays in Vault `secret/platform/alertmanager` projected by ESO, with root `noop` and `radar="true"` → `radar-webhook`; Grafana Loki/Tempo datasources and exemplars are provisioned from `values-base.yaml`; Vault metrics are deliberately excluded | Radar severity is `info` and flags rather than pages or auto-syncs, so `ProdSyncPending` and the always-firing `RadarCanary` do not need the chart's `Watchdog` (`severity: none`); `DeploymentWindowOpen` and tracking-issue coalescence remain future doc contracts. Keeping the webhook URL in Vault lets dev/qa/prod point at an external receiver without a PR or git secret, while `local`/CI uses an ephemeral pinned `nginxinc/nginx-unprivileged:1.27-alpine` sink. Verified component monitors only (ArgoCD, Envoy Gateway, CNPG operator + instances, Redis operator + exporter); CNPG instances are scraped via a hand-written `PodMonitor` with a `cluster` relabel rather than the deprecated `Cluster.spec.monitoring.enablePodMonitor`, and Vault needs an explicit token or `unauthenticated_metrics_access` opt-in before its `/metrics` can be scraped |
 
 ## Change flow (summary)
 

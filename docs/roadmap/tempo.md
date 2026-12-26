@@ -30,9 +30,10 @@ No natural phases → issues directly under the project.
 
 ## Follow-ups
 
-- **Grafana correlation:** add the Tempo datasource, Loki correlation
-  (`tracesToLogsV2`/derived fields) and `traceID` propagation in application
-  logs. Tracked in [#29](https://github.com/sca-templates/infra-kubernetes/issues/29).
+- **Grafana correlation:** deployed with radar M2
+  (#29) — Tempo and Loki datasources, `tracesToLogsV2`/derived fields, Prometheus
+  exemplars and the app `traceID=<32-hex>` log contract; see
+  [observability-radar.md](../observability-radar.md).
 - **Distributed profile (`tempo-distributed`):** deferred. Trigger it only on a
   documented need — sustained ingestion around 25–35 MB/s (roughly 55k–80k
   spans/s), memory pressure, multi-zone HA, or independent scaling of

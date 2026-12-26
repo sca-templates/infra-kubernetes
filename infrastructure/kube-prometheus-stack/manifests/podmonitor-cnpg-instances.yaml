@@ -1,0 +1,33 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cnpg-instances
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kube-prometheus-stack
+    app.kubernetes.io/component: radar
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  namespaceSelector:
+    matchNames:
+      - data
+  selector:
+    matchExpressions:
+      - key: cnpg.io/cluster
+        operator: In
+        values:
+          - postgres-app
+          - zitadel-db
+      - key: cnpg.io/podRole
+        operator: In
+        values:
+          - instance
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels:
+            - __meta_kubernetes_pod_label_cnpg_io_cluster
+          targetLabel: cluster

@@ -91,6 +91,43 @@ grafana:
       registry: quay.io
       repository: kiwigrid/k8s-sidecar
       tag: 2.14.3
+    datasources:
+      exemplarTraceIdDestinations:
+        datasourceUid: tempo
+        traceIdLabelName: trace_id
+        urlDisplayLabel: Trace in Tempo
+  # Grafana provisioning (sidecar datasources) correlates metrics exemplars,
+  # Loki log lines carrying `traceID=<hex>` and Tempo traces. Alloy labels logs
+  # with `app` (= app.kubernetes.io/name) and `namespace`.
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.loki.svc.cluster.local:3100
+      jsonData:
+        derivedFields:
+          - datasourceUid: tempo
+            matcherRegex: 'traceID=(\w+)'
+            name: TraceID
+            url: '$${__value.raw}'
+            urlDisplayLabel: Trace in Tempo
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      access: proxy
+      url: http://tempo.tempo.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: '-5m'
+          spanEndTimeShift: '5m'
+          filterByTraceID: true
+          tags:
+            - key: service.name
+              value: app
+            - key: k8s.namespace.name
+              value: namespace
   replicas: 1
   resources:
     requests:

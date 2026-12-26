@@ -1,0 +1,24 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: redis-exporter-metrics
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kube-prometheus-stack
+    app.kubernetes.io/component: radar
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  namespaceSelector:
+    matchNames:
+      - data
+  selector:
+    matchLabels:
+      app: redis
+      app.kubernetes.io/component: metrics
+      redis_setup_type: replication
+      role: replication
+  endpoints:
+    - port: redis-exporter
+      path: /metrics
+      interval: 30s

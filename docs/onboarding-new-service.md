@@ -203,8 +203,9 @@ Registration, namespace or secrets changes still touch the registry.
 ## 6. Platform integration (once ready)
 
 - Expose it behind the platform edge (Envoy Gateway) so it is not reachable out-of-band.
-- Add its `ServiceMonitor` to the radar set (Phase 14 design,
-  [observability-radar.md](observability-radar.md)).
+- Add its `ServiceMonitor` to the radar set and emit `traceID=<32-hex>` in
+  service logs aligned with `app.kubernetes.io/name`
+  ([observability-radar.md](observability-radar.md)).
 - Back it up with a Velero schedule/namespace label (Phase 18).
 - There is nothing to update in this repo's catalog for a service — the
   service owns its manifest; the platform state pages list services in the

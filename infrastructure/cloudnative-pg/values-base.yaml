@@ -31,9 +31,9 @@ config:
   clusterWide: true
 
 monitoring:
-  # Postgres metrics (podmonitor + Grafana dashboard) land with the
-  # observability radar (Phase 14), not here.
-  podMonitorEnabled: false
+  # Operator PodMonitor (chart-managed) plus the instance PodMonitor shipped
+  # with the observability radar in kube-prometheus-stack/manifests/.
+  podMonitorEnabled: true
   grafanaDashboard:
     create: false
 

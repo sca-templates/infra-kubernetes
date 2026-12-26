@@ -101,7 +101,7 @@ live.
 | Security and identity | cert-manager (deployed), Vault (deployed), External Secrets Operator (deployed), Zitadel (deployed; edge validated) |
 | Edge and mesh | Envoy Gateway (deployed), Edge `sca-edge` (deployed, Gateway API) |
 | Data | CloudNativePG (deployed), redis-operator (deployed), postgres-app/zitadel-db (deployed), NATS JetStream (deployed, idle), NACK (deployed), Redis (deployed) |
-| Observability | kube-prometheus-stack (deployed; radar M2 planned), Loki (deployed), Alloy (deployed), Tempo (deployed, monolithic) |
+| Observability | kube-prometheus-stack (deployed, Phase 14 M1/M2 radar), Loki (deployed), Alloy (deployed), Tempo (deployed, monolithic) |
 | Delivery and resilience | Velero (deployed) |
 
 Velero is **local-only** and uses Floci's S3 emulator; `dev`/`qa`/`prod` will
