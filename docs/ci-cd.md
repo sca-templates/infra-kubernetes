@@ -161,8 +161,9 @@ and the deployed baseline is continuously monitored. See the
   not add a Vault dependency to the sync. The Job runs with a 1 CPU limit and a
   bounded retry loop that keeps the AWS CLI error, so a slow runner cannot
   silently skip local bucket creation; when the local endpoint exists but never
-  answers it fails closed. `smoke-vault.sh` waits for that Job before triggering
-  the Raft snapshot, so the upload cannot race bucket creation. The schedules,
+  answers it fails closed. `smoke-vault.sh` probes the `vault-snapshots` bucket in
+  local S3 before triggering the Raft snapshot, so the upload cannot race bucket
+  creation (see [Deviations log](architecture.md#deviations-log)). The schedules,
   retention and restore runbooks live in [backups.md](backups.md).
 - **`workflow_dispatch`** (manual) — one-off smoke of a component/ref
   (`component` + `ref` inputs, defaults `cert-manager`/`main`) for testing
