@@ -23,3 +23,7 @@ spec:
     - port: http-metrics
       path: /metrics
       interval: 30s
+      relabelings:
+        - action: replace
+          targetLabel: job
+          replacement: observability/argocd-metrics

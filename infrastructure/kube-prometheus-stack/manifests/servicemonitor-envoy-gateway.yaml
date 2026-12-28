@@ -19,3 +19,7 @@ spec:
     - port: metrics
       path: /metrics
       interval: 30s
+      relabelings:
+        - action: replace
+          targetLabel: job
+          replacement: observability/envoy-gateway-metrics

@@ -22,3 +22,7 @@ spec:
     - port: redis-exporter
       path: /metrics
       interval: 30s
+      relabelings:
+        - action: replace
+          targetLabel: job
+          replacement: observability/redis-exporter-metrics

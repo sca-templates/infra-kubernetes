@@ -34,6 +34,10 @@ monitoring:
   # Operator PodMonitor (chart-managed) plus the instance PodMonitor shipped
   # with the observability radar in kube-prometheus-stack/manifests/.
   podMonitorEnabled: true
+  podMonitorRelabelings:
+    - action: replace
+      targetLabel: job
+      replacement: cloudnative-pg/cnpg-cloudnative-pg
   grafanaDashboard:
     create: false
 

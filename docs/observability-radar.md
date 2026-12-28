@@ -35,14 +35,14 @@ graph LR
 - **Radar ServiceMonitors/PodMonitors** (verified upstream endpoints, no
   guessing):
 
-| Monitor | Namespace | Target | Port |
-| --- | --- | --- | --- |
-| `argocd-metrics` | `argocd` | `argocd-application-controller-metrics`, `argocd-repo-server-metrics` | `http-metrics` (8082 / 8083) |
-| `envoy-gateway-metrics` | `envoy-gateway-system` | `Service/envoy-gateway` (`control-plane: envoy-gateway`) | `metrics` (19001) |
-| `cnpg-cloudnative-pg` (chart) | `cloudnative-pg` | CNPG operator (`monitoring.podMonitorEnabled: true`) | `metrics` |
-| `cnpg-instances` | `data` | `cnpg.io/cluster In [postgres-app, zitadel-db]`, `cnpg.io/podRole: instance` | `metrics` (9187); relabels `cluster` |
-| `redis-operator-metrics` | `data` | `name: redis-operator` | `metrics` (8080) |
-| `redis-exporter-metrics` | `data` | `app: redis`, `app.kubernetes.io/component: metrics`, `redis_setup_type: replication`, `role: replication` | `redis-exporter` (9121) |
+| Monitor | Namespace | Target | Port | Prometheus `job` |
+| --- | --- | --- | --- | --- |
+| `argocd-metrics` | `argocd` | `argocd-application-controller-metrics`, `argocd-repo-server-metrics` | `http-metrics` (8082 / 8084) | `observability/argocd-metrics` |
+| `envoy-gateway-metrics` | `envoy-gateway-system` | `Service/envoy-gateway` (`control-plane: envoy-gateway`) | `metrics` (19001) | `observability/envoy-gateway-metrics` |
+| `cloudnative-pg` (chart `PodMonitor`) | `cloudnative-pg` | CNPG operator (`monitoring.podMonitorEnabled: true`) | `metrics` | `cloudnative-pg/cnpg-cloudnative-pg` |
+| `cnpg-instances` | `data` | `cnpg.io/cluster In [postgres-app, zitadel-db]`, `cnpg.io/podRole: instance` | `metrics` (9187); relabels `cluster` | `observability/cnpg-instances` |
+| `redis-operator-metrics` | `data` | `name: redis-operator` | `metrics` (8080) | `observability/redis-operator-metrics` |
+| `redis-exporter-metrics` | `data` | `app: redis`, `app.kubernetes.io/component: metrics`, `redis_setup_type: replication`, `role: replication` | `redis-exporter` (9121) | `observability/redis-exporter-metrics` |
 
   Vault is intentionally **not** monitored yet: its metrics listener requires an
   unauthenticated metrics listener or a token-bearing scrape ConfigMap/Secret,
@@ -50,6 +50,15 @@ graph LR
   credential in git). CNPG `Cluster` CRs are untouched: CNPG 1.30 deprecated
   `spec.monitoring.enablePodMonitor`, so instances are scraped by the
   hand-written `PodMonitor` above.
+
+Every radar monitor pins the Prometheus `job` label in the table above via
+endpoint `relabelings` (or `monitoring.podMonitorRelabelings` for the CNPG chart)
+instead of relying on `prometheus-operator` defaults (Service name for a
+`ServiceMonitor`, `<namespace>/<podmonitor-name>` for a `PodMonitor`); rationale
+in the [Deviations log](architecture.md#deviations-log). Because `REVOKE … FROM
+PUBLIC` removes default database `CONNECT`, the wave-40 `role-bootstrap` Jobs
+explicitly grant `CONNECT` to `cnpg_metrics_exporter` so instance SQL metrics
+can connect to `postgres-app` and `zitadel-db`.
 
 ## Radar alerts (as designed)
 

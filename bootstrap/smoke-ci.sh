@@ -121,7 +121,7 @@ STATE_DIR=".generated"
 TIMEOUT="${SMOKE_TIMEOUT:-900}"
 POLL="${SMOKE_POLL:-10}"
 TEARDOWN_TIMEOUT="${SMOKE_TEARDOWN_TIMEOUT:-300}"
-DIAGNOSE_TIMEOUT="${SMOKE_DIAGNOSE_TIMEOUT:-300}"
+DIAGNOSE_TIMEOUT="${SMOKE_DIAGNOSE_TIMEOUT:-600}"
 APP_SUFFIX="local"
 APPSET_NAME="platform-local"
 MESSAGING_APPSET_NAME="messaging-local"
@@ -187,15 +187,15 @@ DIAGNOSED=0
 diagnose_application() {
   local app="$1" group kind namespace name status message resource
   echo "── diagnose: Application/${app}"
-  kubectl get application "${app}" -n argocd -o yaml 2>/dev/null | tee "${STATE_DIR}/${app}-diagnose.yaml" || true
+  kubectl get application "${app}" -n argocd -o yaml 2>/dev/null < /dev/null | tee "${STATE_DIR}/${app}-diagnose.yaml" || true
   echo "── diagnose: ${app} status.conditions"
-  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null || true
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' 2>/dev/null < /dev/null || true
   echo "── diagnose: ${app} operationState"
-  kubectl get application "${app}" -n argocd -o jsonpath='{.status.operationState.phase}{" — "}{.status.operationState.message}{"\n"}' 2>/dev/null || true
-  echo "── diagnose: ${app} managed resources (status.resources)"
-  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.kind}/{.namespace}/{.name} {.status}{"\n"}{end}' 2>/dev/null || true
+  kubectl get application "${app}" -n argocd -o jsonpath='{.status.operationState.phase}{" — "}{.status.operationState.message}{"\n"}' 2>/dev/null < /dev/null || true
+  echo "── diagnose: ${app} managed resources (sync + health)"
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.kind}/{.namespace}/{.name} sync={.status} health={.health.status} {.health.message}{"\n"}{end}' 2>/dev/null < /dev/null || true
   echo "── diagnose: ${app} syncResult resources"
-  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.operationState.syncResult.resources[*]}{.kind}/{.namespace}/{.name} {.status} {.message}{"\n"}{end}' 2>/dev/null || true
+  kubectl get application "${app}" -n argocd -o jsonpath='{range .status.operationState.syncResult.resources[*]}{.kind}/{.namespace}/{.name} {.status} {.message}{"\n"}{end}' 2>/dev/null < /dev/null || true
   echo "── diagnose: ${app} OutOfSync resources (live YAML + managedFields)"
   while IFS=$'\t' read -r group kind namespace name status message; do
     [ "${status}" = "OutOfSync" ] || continue
@@ -203,15 +203,15 @@ diagnose_application() {
     [ -z "${group}" ] || resource="${kind}.${group}"
     echo "--- ${resource} ${namespace}/${name} ${message}"
     if [ -n "${namespace}" ]; then
-      kubectl -n "${namespace}" get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 || true
+      kubectl -n "${namespace}" get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 < /dev/null || true
     else
-      kubectl get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 || true
+      kubectl get "${resource}" "${name}" -o yaml --show-managed-fields 2>&1 < /dev/null || true
     fi
-  done < <(kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.group}{"\t"}{.kind}{"\t"}{.namespace}{"\t"}{.name}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}' 2>/dev/null || true)
+  done < <(kubectl get application "${app}" -n argocd -o jsonpath='{range .status.resources[*]}{.group}{"\t"}{.kind}{"\t"}{.namespace}{"\t"}{.name}{"\t"}{.status}{"\t"}{.message}{"\n"}{end}' 2>/dev/null < /dev/null || true)
 }
 
 diagnose_inner() {
-  local app c pod ready cluster primary user pass focus_app="${1:-}" probe_image phase
+  local app c pod job zpod ready cluster primary user pass focus_app="${1:-}" probe_image phase
   if [ -n "${focus_app}" ]; then
     diagnose_application "${focus_app}"
   fi
@@ -236,24 +236,24 @@ diagnose_inner() {
   while IFS= read -r ns pod _; do
     [ -n "${ns}" ] && [ -n "${pod}" ] || continue
     echo "--- describe pod/${ns}/${pod}"
-    kubectl -n "${ns}" describe pod "${pod}" 2>/dev/null || true
+    kubectl -n "${ns}" describe pod "${pod}" 2>/dev/null < /dev/null || true
     echo "--- logs pod/${ns}/${pod} (tail 50)"
-    kubectl -n "${ns}" logs "pod/${pod}" --tail=50 2>/dev/null || true
+    kubectl -n "${ns}" logs "pod/${pod}" --tail=50 2>/dev/null < /dev/null || true
   done < <(kubectl get pods -A --no-headers 2>/dev/null | grep -vE 'Running|Completed' || true)
   for c in "${APP_COMPONENTS[@]}"; do
     echo "── diagnose: ${c} namespace (if any)"
-    kubectl -n "${c}" get pods -o wide 2>/dev/null || true
+    kubectl -n "${c}" get pods -o wide 2>/dev/null < /dev/null || true
     echo "── diagnose: non-Ready pods in ${c} namespace (describe + tailed logs)"
     while IFS= read -r pod; do
       [ -n "${pod}" ] || continue
       ready="$(kubectl -n "${c}" get pod "${pod}" \
-        -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)"
+        -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null < /dev/null || true)"
       [ "${ready}" = "True" ] && continue
       echo "--- describe pod/${pod}"
-      kubectl -n "${c}" describe pod "${pod}" 2>/dev/null || true
+      kubectl -n "${c}" describe pod "${pod}" 2>/dev/null < /dev/null || true
       echo "--- logs pod/${pod} (tail 100)"
-      kubectl -n "${c}" logs "pod/${pod}" --tail=100 2>/dev/null || true
-    done < <(kubectl -n "${c}" get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+      kubectl -n "${c}" logs "pod/${pod}" --tail=100 2>/dev/null < /dev/null || true
+    done < <(kubectl -n "${c}" get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null < /dev/null || true)
     echo "── diagnose: endpoint slices backing ${c} services"
     kubectl -n "${c}" get endpointslice -o wide 2>/dev/null || true
   done
@@ -315,9 +315,20 @@ diagnose_inner() {
       kubectl -n "${ZITADEL_NS:-zitadel}" get jobs,pods -o wide 2>&1 || true
       for job in zitadel-init zitadel-setup; do
         echo "--- describe job/${job}"
-        kubectl -n "${ZITADEL_NS:-zitadel}" describe "job/${job}" 2>&1 || true
-        echo "--- logs job/${job} --all-containers --tail=200"
-        kubectl -n "${ZITADEL_NS:-zitadel}" logs "job/${job}" --all-containers --tail=200 2>&1 || true
+        kubectl -n "${ZITADEL_NS:-zitadel}" describe "job/${job}" 2>&1 < /dev/null || true
+        for zpod in $(kubectl -n "${ZITADEL_NS:-zitadel}" get pods -l "job-name=${job}" \
+            -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null < /dev/null || true); do
+          echo "--- logs ${job} pod/${zpod} --all-containers --prefix --tail=200"
+          kubectl -n "${ZITADEL_NS:-zitadel}" logs "${zpod}" --all-containers --prefix --tail=200 2>&1 < /dev/null || true
+        done
+      done
+      for zpod in $(kubectl -n "${ZITADEL_NS:-zitadel}" get pods \
+          -o custom-columns=NAME:.metadata.name,JOB:.metadata.labels.job-name --no-headers 2>/dev/null < /dev/null \
+          | awk '$2 == "<none>" {print $1}' || true); do
+        echo "--- logs zitadel app pod/${zpod} --all-containers --prefix --tail=120"
+        kubectl -n "${ZITADEL_NS:-zitadel}" logs "${zpod}" --all-containers --prefix --tail=120 2>&1 < /dev/null || true
+        echo "--- logs zitadel app pod/${zpod} --previous --tail=120"
+        kubectl -n "${ZITADEL_NS:-zitadel}" logs "${zpod}" --all-containers --prefix --previous --tail=120 2>&1 < /dev/null || true
       done
       echo "--- zitadel namespace labels"
       kubectl get namespace "${ZITADEL_NS:-zitadel}" -o jsonpath='{range $k,$v := .metadata.labels}{$k}{"="}{$v}{"\n"}{end}' 2>&1 || true

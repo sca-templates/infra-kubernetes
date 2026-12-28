@@ -2,6 +2,8 @@
 zitadel:
   configmapConfig:
     ExternalPort: 443
+    Eventstore:
+      PushTimeout: "120s"
 resources:
   requests:
     cpu: 25m
