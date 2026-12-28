@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.1.0](https://github.com/sca-templates/infra-kubernetes/compare/v8.0.0...v8.1.0) (2026-12-28)
+
+
+### Features
+
+* **kube-prometheus-stack:** add radar alerts and trace correlation ([#144](https://github.com/sca-templates/infra-kubernetes/issues/144)) ([84780ef](https://github.com/sca-templates/infra-kubernetes/commit/84780ef9929e3871e021f2124e4525f7b776b6ca))
+
 ## [8.0.0](https://github.com/sca-templates/infra-kubernetes/compare/v7.3.0...v8.0.0) (2026-12-24)
 
 
