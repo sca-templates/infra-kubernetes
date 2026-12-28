@@ -161,8 +161,9 @@ and the deployed baseline is continuously monitored. See the
   not add a Vault dependency to the sync. The Job runs with a 1 CPU limit and a
   bounded retry loop that keeps the AWS CLI error, so a slow runner cannot
   silently skip local bucket creation; when the local endpoint exists but never
-  answers it fails closed. `smoke-vault.sh` waits for that Job before triggering
-  the Raft snapshot, so the upload cannot race bucket creation. The schedules,
+  answers it fails closed. `smoke-vault.sh` probes the `vault-snapshots` bucket in
+  local S3 before triggering the Raft snapshot, so the upload cannot race bucket
+  creation (see [Deviations log](architecture.md#deviations-log)). The schedules,
   retention and restore runbooks live in [backups.md](backups.md).
 - **`workflow_dispatch`** (manual) — one-off smoke of a component/ref
   (`component` + `ref` inputs, defaults `cert-manager`/`main`) for testing
@@ -446,8 +447,14 @@ identity plane and the Envoy Gateway/TLS edge:
 - **Secrets** — the three ExternalSecrets (`zitadel-masterkey`,
   `zitadel-db-credentials`, `zitadel-login-session`) reach `SecretSynced`; the
   DSN names `dbname=zitadel` and the Login cookie secret is at least 32 bytes.
-- **Bootstrap** — `Job/zitadel-init` and `Job/zitadel-setup` complete, then both
-  `Deployment/zitadel` and `Deployment/zitadel-login` roll out.
+- **Bootstrap** — `zitadel-init` and `zitadel-setup` run as ArgoCD `Sync` hooks
+  (`BeforeHookCreation`) at waves `-5`/`-4` and must Complete before wave `0`
+  rolls `Deployment/zitadel` and `Deployment/zitadel-login` (rationale for the
+  hook mode and local `Eventstore.PushTimeout` in the
+  [Deviations log](architecture.md#deviations-log)). In CI, `smoke-ci.sh` gates
+  catalog Apps on `sync.status` (`wait_for_synced`) and then on `Synced`/`Healthy`
+  (`wait_for_healthy`); on failure `diagnose` prints per-resource sync and
+  health plus all Job and app pod logs (`SMOKE_DIAGNOSE_TIMEOUT` default `600s`).
 - **Edge TLS** — `Certificate/zitadel-tls` is Ready from `sca-ca`; edge routes for `zitadel-api` and `zitadel-login` are configured via Gateway API (see `infrastructure/zitadel/`) and bind that Secret. The upstream is h2c/gRPC as required by Zitadel; see [ADR-004](adr/adr-004-keycloak-to-zitadel.md).
 - **Discovery** — port-forward the edge Gateway service TLS to `ZITADEL_SMOKE_PORT`
   (default `19443`), resolve `zitadel.local` locally and verify the served chain

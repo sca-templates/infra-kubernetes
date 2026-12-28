@@ -73,6 +73,8 @@ initJob:
     helm.sh/hook: null
     helm.sh/hook-delete-policy: null
     helm.sh/hook-weight: null
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-5"
   activeDeadlineSeconds: 600
   resources:
@@ -88,6 +90,8 @@ setupJob:
     helm.sh/hook: null
     helm.sh/hook-delete-policy: null
     helm.sh/hook-weight: null
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-4"
   activeDeadlineSeconds: 600
   resources:

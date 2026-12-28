@@ -18,6 +18,9 @@ AWS_CLI_IMAGE="${AWS_CLI_IMAGE:-amazon/aws-cli:2.38.1}"
 TEMPO_TELEMETRYGEN_IMAGE="${TEMPO_TELEMETRYGEN_IMAGE:-ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.114.0}"
 TEMPO_SMOKE_CURL_IMAGE="${TEMPO_SMOKE_CURL_IMAGE:-curlimages/curl:8.10.1}"
 
+# Radar webhook sink smoke (dev/CI only). Pinned, never `latest`.
+RADAR_RECEIVER_IMAGE="${RADAR_RECEIVER_IMAGE:-nginxinc/nginx-unprivileged:1.27-alpine}"
+
 # EKS substrate of the cloud emulator (dev/CI only; the platform's only cluster
 # substrate). Floci backs EKS with a real single-node k3s container and an OCI
 # ECR registry;

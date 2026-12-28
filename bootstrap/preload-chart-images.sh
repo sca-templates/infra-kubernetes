@@ -168,7 +168,7 @@ helm_chart_args() {
     printf '%s\0%s\0--repo\0%s\0--version\0%s\0' \
       "${release}" "${chart}" "${repo}" "${version}"
   fi
-  printf '%s\0' "$@"
+  if [ "$#" -gt 0 ]; then printf '%s\0' "$@"; fi
 }
 
 render_images() {

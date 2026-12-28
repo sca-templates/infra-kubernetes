@@ -9,11 +9,22 @@
 # `make smoke COMPONENT=vault` (see docs/ci-cd.md).
 set -euo pipefail
 
+for _sca_env in "$(dirname "$0")/../.env" ".env"; do
+  if [ -f "$_sca_env" ]; then
+    . "$_sca_env"
+    break
+  fi
+done
+unset _sca_env
+
+. "$(dirname "$0")/versions.sh"
+
 NAMESPACE="${VAULT_NAMESPACE:-vault}"
 POD="${VAULT_POD:-vault-0}"
 TIMEOUT="${SMOKE_TIMEOUT:-120s}"
 SNAPSHOT_TIMEOUT="${SMOKE_SNAPSHOT_TIMEOUT:-600s}"
 SNAPSHOT_JOB="vault-raft-snapshot-smoke"
+FLOCI_PORT="${FLOCI_PORT:-4566}"
 
 VAULT_ADDR="https://vault.vault.svc.cluster.local:8200"
 VAULT_CACERT="/vault/userconfig/vault-tls/ca.crt"
@@ -104,24 +115,33 @@ kubectl -n "$NAMESPACE" wait --for=condition=Ready externalsecret/vault-snapshot
 # The dedicated vault-backup Application can be ready before Velero's PreSync
 # `floci-buckets` Job has created the local Floci buckets. Order the snapshot
 # after that bootstrap so the upload does not race bucket creation.
-local_cloud=0
 if kubectl -n cloud get service floci >/dev/null 2>&1; then
-  local_cloud=1
-fi
-if kubectl -n velero get job floci-buckets >/dev/null 2>&1; then
-  echo "── smoke(vault): wait for local S3 bucket bootstrap (velero/floci-buckets)"
-  if ! kubectl -n velero wait --for=condition=complete job/floci-buckets --timeout="$SNAPSHOT_TIMEOUT" >/dev/null; then
-    echo "FAIL: local S3 bucket bootstrap job did not complete" >&2
-    kubectl -n velero describe job/floci-buckets >&2 2>/dev/null || true
-    kubectl -n velero logs job/floci-buckets --all-containers=true >&2 2>/dev/null || true
-    exit 1
-  fi
-  bucket_logs="$(kubectl -n velero logs job/floci-buckets --all-containers=true 2>/dev/null || true)"
-  if [ "$local_cloud" = "1" ] && ! grep -q 'FLOCI_BUCKET_OK bucket=vault-snapshots' <<<"$bucket_logs"; then
-    echo "FAIL: floci-buckets did not create the vault-snapshots bucket" >&2
-    printf '%s\n' "$bucket_logs" >&2
-    exit 1
-  fi
+  echo "── smoke(vault): wait for local S3 bucket vault-snapshots (velero/floci-buckets)"
+  endpoint="http://127.0.0.1:${FLOCI_PORT}"
+  attempt=1
+  last_error=""
+  while : ; do
+    if last_error="$(docker run --rm --network host \
+      -e AWS_DEFAULT_REGION="${FLOCI_AWS_REGION:-us-east-1}" \
+      -e AWS_ACCESS_KEY_ID=test \
+      -e AWS_SECRET_ACCESS_KEY=test \
+      -e AWS_EC2_METADATA_DISABLED=true \
+      -e AWS_PAGER="" \
+      "${AWS_CLI_IMAGE}" --endpoint-url "${endpoint}" \
+      --cli-connect-timeout 3 --cli-read-timeout 5 \
+      s3api head-bucket --bucket vault-snapshots 2>&1)"; then
+      break
+    fi
+    if [ "$attempt" -ge 100 ]; then
+      echo "FAIL: vault-snapshots bucket not ready in local S3 (${endpoint})" >&2
+      printf '%s\n' "$last_error" >&2
+      kubectl -n velero get job floci-buckets -o wide >&2 2>/dev/null || true
+      kubectl -n velero logs job/floci-buckets --all-containers=true >&2 2>/dev/null || true
+      exit 1
+    fi
+    attempt=$((attempt + 1))
+    sleep 3
+  done
 fi
 
 kubectl -n "$NAMESPACE" delete job "$SNAPSHOT_JOB" --ignore-not-found >/dev/null

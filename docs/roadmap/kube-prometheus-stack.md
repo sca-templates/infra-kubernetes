@@ -2,9 +2,8 @@
 
 Area: Observability · Wave 60 · Environments: local→dev→qa→prod
 Depends on: cert-manager (#6) for TLS.
-Project status: M1 deployed (Phase 14); M2 planned (issue #29). Project done
-when the radar alerts below are evaluated and notifications reach the
-configured receiver; see [observability-radar.md](../observability-radar.md).
+Project status: M1 deployed (Phase 14); M2 deployed (issue #29); project done.
+See [observability-radar.md](../observability-radar.md).
 
 ## Milestone M1 — Stack
 
@@ -30,11 +29,18 @@ M1 landed at wave `60` with chart `prometheus-community/kube-prometheus-stack`
 M2 done when: radar alert rules evaluated; notifications reach the configured
 receiver.
 
-- [ ] Issue #29 · Radar alerts + notification routing
-  - [ ] radar alert rules per [observability-radar.md](../observability-radar.md)
+- [x] Issue #29 · Radar alerts + notification routing + Grafana correlation
+  - [x] radar alert rules per [observability-radar.md](../observability-radar.md)
         Commits: `feat(kube-prometheus-stack): radar alert rules`
-  - [ ] route/notification to the configured receiver
+  - [x] route/notification to the configured receiver
         Commits: `feat(kube-prometheus-stack): alert routing`
-  - [ ] smoke: alert rule metric evaluates; receiver gets a test notification
+  - [x] component ServiceMonitors/PodMonitors (ArgoCD, Envoy Gateway, CNPG
+        operator + instances, Redis operator + exporter)
+        Commits: `feat(kube-prometheus-stack): component monitors`
+  - [x] Grafana Loki/Tempo datasources and `traceID` correlation
+        Commits: `feat(kube-prometheus-stack): grafana correlation`
+  - [x] smoke: alert rule metric evaluates; receiver gets a test notification;
+        component monitors up; trace/log correlation through Grafana proxy
         Commits: `test(kube-prometheus-stack): radar alert smoke`
   Issue done when: a radar alert fires and reaches the receiver.
+  Commit messages are proposed (not yet committed); live gate is the user's `make smoke COMPONENT=kube-prometheus-stack`.

@@ -2,6 +2,8 @@
 zitadel:
   configmapConfig:
     ExternalPort: 443
+    Eventstore:
+      PushTimeout: "120s"
 resources:
   requests:
     cpu: 25m
@@ -33,5 +35,5 @@ setupJob:
       cpu: 10m
       memory: 64Mi
     limits:
-      cpu: 250m
-      memory: 256Mi
+      cpu: 500m
+      memory: 512Mi

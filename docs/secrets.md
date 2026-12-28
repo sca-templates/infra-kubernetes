@@ -54,7 +54,7 @@ script adapts as components land).
 | `secret/velero/credentials` | Phase 18 seed | Velero object-store credentials; `local` pins Floci's dummy `test/test` pair |
 | `secret/cnpg/<env>` | Phase B seed (`local`); out of band elsewhere | CNPG backup credentials (Barman S3 access key, secret key, region) |
 | `secret/vault-snapshot/<env>` | Phase B seed (`local`); out of band elsewhere | Vault Raft snapshot S3 credentials (access key, secret key, region) |
-| `secret/platform/alertmanager` | Phase 14 M1 seed | Alertmanager routing config (`useExistingSecret`); radar M2 (#29) replaces the noop receiver |
+| `secret/platform/alertmanager` | Phase 14 M2 seed (`local` idempotent via `kv_seed`); out of band in dev/qa/prod | Alertmanager routing config (`useExistingSecret`): root `noop` + `radar="true"` → `radar-webhook` URL (external receiver in dev/qa/prod, ephemeral in-cluster sink in local/CI); see [observability-radar.md](observability-radar.md) |
 
 Former Keycloak paths (`secret/keycloak/*` and `secret/keycloak-db/*`) were
 removed from the seed inventory in ADR-004 E4; any residual live paths are
