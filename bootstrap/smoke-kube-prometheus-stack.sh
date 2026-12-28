@@ -269,7 +269,7 @@ for attempt in $(seq 1 60); do
 done
 printf '%s' "$status" | grep -q 'noop' || fail "Alertmanager config has no noop receiver"
 printf '%s' "$status" | grep -q 'radar-webhook' || fail "Alertmanager config has no radar-webhook receiver"
-printf '%s' "$status" | grep -q 'radar-receiver.observability.svc.cluster.local' || fail "Alertmanager config has no radar webhook URL"
+printf '%s' "$config_b64" | base64 --decode | grep -q 'radar-receiver.observability.svc.cluster.local' || fail "alertmanager-sca alertmanager.yaml has no radar webhook URL"
 
 echo "── smoke(kube-prometheus-stack): radar rules evaluated"
 kubectl -n "$NAMESPACE" get prometheusrule sca-radar --no-headers >/dev/null || fail "PrometheusRule/sca-radar is missing"
@@ -314,6 +314,14 @@ data:
       client_body_in_single_buffer on;
       client_body_buffer_size 1m;
       access_log /dev/stdout radar;
+      location / {
+        proxy_pass http://127.0.0.1:18080;
+        proxy_buffering off;
+      }
+    }
+    server {
+      listen 127.0.0.1:18080;
+      access_log off;
       location / {
         return 200 "ok\n";
       }
@@ -550,8 +558,21 @@ for attempt in $(seq 1 60); do
 done
 [ "$found_log" = "1" ] || fail "log with traceID=${trace_id} not found in Loki via Grafana proxy"
 
-trace_result="$(curl "${grafana_curl[@]}" -u "$basic" \
-  "https://${GRAFANA_HOST}:${EDGE_PORT}/api/datasources/proxy/uid/tempo/api/traces/${trace_id}" 2>/dev/null || true)"
-printf '%s' "$trace_result" | grep -q "${trace_id}" || fail "trace ${trace_id} not returned by Tempo via Grafana proxy"
+trace_hex_escaped=""
+for ((i = 0; i < ${#trace_id}; i += 2)); do
+  printf -v trace_hex_escaped '%s\\x%s' "$trace_hex_escaped" "${trace_id:i:2}"
+done
+trace_b64="$(printf '%b' "$trace_hex_escaped" | base64 | tr -d '\n')"
+trace_found=0
+for attempt in $(seq 1 60); do
+  trace_result="$(curl "${grafana_curl[@]}" -u "$basic" \
+    "https://${GRAFANA_HOST}:${EDGE_PORT}/api/datasources/proxy/uid/tempo/api/traces/${trace_id}" 2>/dev/null || true)"
+  if printf '%s' "$trace_result" | grep -Fq "${trace_b64}"; then
+    trace_found=1
+    break
+  fi
+  sleep 2
+done
+[ "$trace_found" = "1" ] || fail "trace ${trace_id} not returned by Tempo via Grafana proxy"
 
 printf '[OK] smoke(kube-prometheus-stack): stack Healthy, CRDs Ready, Prometheus scraping, radar rules/routing/sink, component monitors, Grafana correlation and sca-ca TLS verified\n'

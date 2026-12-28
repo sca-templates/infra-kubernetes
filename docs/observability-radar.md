@@ -84,9 +84,14 @@ recipients are fast-lived data editable without a PR (see
 configured URL. `bootstrap/seed-vault.sh` seeds the idempotent example only on
 `local`, where `bootstrap/smoke-kube-prometheus-stack.sh` deploys a temporary
 `radar-receiver` sink (`nginxinc/nginx-unprivileged:1.27-alpine`, port 8080) in
-`observability`, asserts `RadarCanary` arrives in its access log and cleans it
-up on exit. `dev`/`qa`/`prod` provision their external receiver URL out of band
-in Vault; `SEED_ROTATE=1` must never be used against those paths.
+`observability` (loopback `proxy_pass` to a `127.0.0.1:18080` `return 200` server
+so nginx reads `$request_body`), asserts `RadarCanary` arrives in its access
+log and cleans it up on exit. Alertmanager `/api/v2/status` redacts webhook URLs
+to `<secret>`, so the smoke checks `noop`/`radar-webhook` in `/api/v2/status` and
+the webhook URL in the projected `alertmanager-sca` Secret `alertmanager.yaml`
+(see the [deviations log](architecture.md#deviations-log)). `dev`/`qa`/`prod`
+provision their external receiver URL out of band in Vault; `SEED_ROTATE=1`
+must never be used against those paths.
 
 ## Grafana correlation
 
@@ -107,7 +112,8 @@ provisions:
 and does not inject `traceID`. The smoke sends an OTLP trace via `telemetrygen`,
 extracts its `traceID` from Tempo `/api/search`, emits a labelled log carrying
 that ID, and verifies both the log (Loki) and the trace (Tempo) through Grafana's
-datasource proxy.
+datasource proxy (matching `trace_id` in base64, Tempo's `jsonpb` encoding, not
+hex).
 
 ## Status
 
