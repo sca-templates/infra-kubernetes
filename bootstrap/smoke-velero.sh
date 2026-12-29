@@ -113,6 +113,13 @@ done
 
 echo "── smoke(velero): Schedule ${NAMESPACE}/velero-critical-namespaces exists"
 kubectl -n "$NAMESPACE" get schedule.velero.io velero-critical-namespaces >/dev/null
+excluded="$(kubectl -n "$NAMESPACE" get schedule.velero.io velero-critical-namespaces \
+  -o jsonpath='{.spec.template.excludedLabels.velero\.io/exclude-from-backup}' 2>/dev/null || true)"
+[ "$excluded" = "true" ] || {
+  echo "FAIL: Schedule ${NAMESPACE}/velero-critical-namespaces does not exclude velero.io/exclude-from-backup=true PVCs (last: ${excluded:-<none>})" >&2
+  kubectl -n "$NAMESPACE" get schedule.velero.io velero-critical-namespaces -o yaml >&2
+  exit 1
+}
 
 echo "── smoke(velero): scratch namespace ${SMOKE_NS} + ConfigMap marker"
 kubectl create namespace "$SMOKE_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null

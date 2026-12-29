@@ -47,8 +47,16 @@ spec:
       # library directly is rejected as a fixed parameter.
       pg_stat_statements.track: all
       pgaudit.log: "ddl, role"
+      # RPO 5m: bound WAL archive lag to five minutes on non-local profiles.
+      archive_timeout: "5min"
   storage:
     size: 10Gi
+    pvcTemplate:
+      metadata:
+        labels:
+          # Barman Cloud plugin backups/PITR own PostgreSQL data; exclude these
+          # PVCs from Velero's scheduled volume snapshots.
+          velero.io/exclude-from-backup: "true"
   resources:
     requests:
       cpu: "1"

@@ -1,0 +1,627 @@
+# Monthly CNPG restore verification for qa (#124).
+# All resources live in `db-restore-test`, delivered by the existing
+# `postgres-app-qa` Application (wave 40). No new catalog component and no
+# new convergence Application is added. The CronJob is dormant on the 1st of
+# the month at 04:00 UTC so the local smoke never starts a restore pod.
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
+        argocd.argoproj.io/sync-wave: "0"
+      labels:
+        # baseline enforce matches `data`: CNPG's restored instance and plugin
+        # sidecar own their securityContext; warn/audit: restricted exposes gaps.
+        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/enforce-version: v1.34
+        pod-security.kubernetes.io/warn: restricted
+        pod-security.kubernetes.io/warn-version: v1.34
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/audit-version: v1.34
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: postgres-restore-verify
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: postgres-restore-verify
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    rules:
+      - apiGroups:
+          - postgresql.cnpg.io
+        resources:
+          - clusters
+        verbs:
+          - get
+          - list
+          - watch
+          - create
+          - patch
+          - delete
+      - apiGroups:
+          - ""
+        resources:
+          - persistentvolumeclaims
+        verbs:
+          - list
+          - deletecollection
+      - apiGroups:
+          - batch
+        resources:
+          - jobs
+        verbs:
+          - get
+          - patch
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: postgres-restore-verify
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: postgres-restore-verify
+    subjects:
+      - kind: ServiceAccount
+        name: postgres-restore-verify
+        namespace: db-restore-test
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: postgres-restore-verify-ingress
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    spec:
+      podSelector: {}
+      policyTypes:
+        - Ingress
+      ingress:
+        - from:
+            - podSelector: {}
+          ports:
+            - protocol: TCP
+              port: 5432
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: cloudnative-pg
+          ports:
+            - protocol: TCP
+              port: 8000
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: postgres-restore-verify-egress
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    spec:
+      podSelector: {}
+      policyTypes:
+        - Egress
+      egress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+        - to:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+          ports:
+            - protocol: TCP
+              port: 443
+        - to:
+            - podSelector: {}
+          ports:
+            - protocol: TCP
+              port: 5432
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: postgres-app-credentials
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    spec:
+      refreshInterval: 5m
+      secretStoreRef:
+        name: vault
+        kind: ClusterSecretStore
+      target:
+        name: postgres-app-credentials
+        creationPolicy: Owner
+        template:
+          type: kubernetes.io/basic-auth
+      data:
+        - secretKey: username
+          remoteRef:
+            key: secret/postgres-app/qa
+            property: username
+        - secretKey: password
+          remoteRef:
+            key: secret/postgres-app/qa
+            property: password
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: cnpg-backup-credentials
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    spec:
+      refreshInterval: 5m
+      secretStoreRef:
+        name: vault
+        kind: ClusterSecretStore
+      target:
+        name: cnpg-backup-credentials
+        creationPolicy: Owner
+        template:
+          type: Opaque
+      data:
+        - secretKey: ACCESS_KEY_ID
+          remoteRef:
+            key: secret/cnpg/qa
+            property: access_key
+        - secretKey: ACCESS_SECRET_KEY
+          remoteRef:
+            key: secret/cnpg/qa
+            property: secret_key
+        - secretKey: AWS_REGION
+          remoteRef:
+            key: secret/cnpg/qa
+            property: region
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: postgres-restore-scripts
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    data:
+      orchestrate.py: |
+        #!/usr/bin/env python3
+        """Monthly CNPG restore verification orchestrator (stdlib only).
+
+        Creates a temporary restore Cluster in db-restore-test from the Barman Cloud
+        ObjectStore, waits for Ready, coordinates with the `verify` psql container,
+        records the measured RTO on the Job's annotations and always deletes the
+        temporary Cluster and its PVCs, including on failure.
+        """
+        import json
+        import os
+        import ssl
+        import sys
+        import time
+        import urllib.error
+        import urllib.request
+
+        API = "https://kubernetes.default.svc"
+        SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+        with open(os.path.join(SA_DIR, "token"), encoding="utf-8") as fh:
+            TOKEN = fh.read().strip()
+        CTX = ssl.create_default_context(cafile=os.path.join(SA_DIR, "ca.crt"))
+        NS = os.environ["RESTORE_NAMESPACE"]
+        CLUSTER = os.environ["RESTORE_CLUSTER_NAME"]
+        JOB = os.environ["JOB_NAME"]
+        TIMEOUT = int(os.environ.get("RESTORE_TIMEOUT_SECONDS", "3600"))
+        POLL = int(os.environ.get("RESTORE_POLL_SECONDS", "5"))
+
+
+        def api(method, path, body=None, content_type="application/json"):
+            data = json.dumps(body).encode() if body is not None else None
+            headers = {"Authorization": "Bearer " + TOKEN, "Accept": "application/json"}
+            if data is not None:
+                headers["Content-Type"] = content_type
+            req = urllib.request.Request(API + path, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=30, context=CTX) as resp:
+                    raw = resp.read()
+                    return json.loads(raw) if raw else {}
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                detail = exc.read().decode(errors="replace")[:500]
+                sys.stderr.write("K8S_API_ERROR %s %s -> %s: %s\n" % (method, path, exc.code, detail))
+                raise
+
+
+        def cluster_manifest():
+            recovery = {
+                "source": "barman-cloud",
+                "secret": {"name": "postgres-app-credentials"},
+                "database": "app",
+                "owner": "app",
+            }
+            target_time = os.environ.get("RESTORE_TARGET_TIME", "").strip()
+            if target_time:
+                recovery["recoveryTarget"] = {"targetTime": target_time}
+            affinity = {"enablePodAntiAffinity": False}
+            if os.environ.get("DB_NODE_SELECTOR", "0") == "1":
+                affinity["nodeSelector"] = {"workload": "database"}
+                affinity["tolerations"] = [
+                    {"key": "workload", "operator": "Equal", "value": "database", "effect": "NoSchedule"}
+                ]
+            return {
+                "apiVersion": "postgresql.cnpg.io/v1",
+                "kind": "Cluster",
+                "metadata": {"name": CLUSTER, "namespace": NS},
+                "spec": {
+                    "instances": 1,
+                    "imageName": "ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie",
+                    "storage": {
+                        "size": os.environ["RESTORE_STORAGE_SIZE"],
+                        "pvcTemplate": {
+                            "metadata": {"labels": {"velero.io/exclude-from-backup": "true"}}
+                        },
+                    },
+                    "resources": {
+                        "requests": {"cpu": "10m", "memory": "64Mi"},
+                        "limits": {"cpu": "500m", "memory": "512Mi"},
+                    },
+                    "affinity": affinity,
+                    "bootstrap": {"recovery": recovery},
+                    "externalClusters": [
+                        {
+                            "name": "barman-cloud",
+                            "plugin": {
+                                "name": "barman-cloud.cloudnative-pg.io",
+                                "parameters": {
+                                    "barmanObjectName": os.environ["BARMAN_OBJECT_NAME"],
+                                    "serverName": "postgres-app",
+                                },
+                            },
+                        }
+                    ],
+                },
+            }
+
+
+        def delete_cluster():
+            path = "/apis/postgresql.cnpg.io/v1/namespaces/%s/clusters/%s" % (NS, CLUSTER)
+            if api("DELETE", path) is not None:
+                deadline = time.time() + 300
+                while time.time() < deadline:
+                    if api("GET", path) is None:
+                        break
+                    time.sleep(POLL)
+            api(
+                "DELETE",
+                "/api/v1/namespaces/%s/persistentvolumeclaims?labelSelector=cnpg.io/cluster%%3D%s"
+                % (NS, CLUSTER),
+            )
+
+
+        def main():
+            started = time.time()
+            ok = False
+            try:
+                delete_cluster()
+                api(
+                    "POST",
+                    "/apis/postgresql.cnpg.io/v1/namespaces/%s/clusters" % NS,
+                    cluster_manifest(),
+                )
+                deadline = started + TIMEOUT
+                last = ""
+                while time.time() < deadline:
+                    obj = api("GET", "/apis/postgresql.cnpg.io/v1/namespaces/%s/clusters/%s" % (NS, CLUSTER))
+                    if obj is None:
+                        raise RuntimeError("restore Cluster disappeared before Ready")
+                    for cond in obj.get("status", {}).get("conditions", []):
+                        if cond.get("type") == "Ready":
+                            last = "%s: %s" % (cond.get("status"), cond.get("message", ""))
+                    if last.startswith("True"):
+                        break
+                    time.sleep(POLL)
+                else:
+                    raise RuntimeError("restore Cluster not Ready within %ds (last: %s)" % (TIMEOUT, last or "none"))
+                print("RESTORE_CLUSTER_READY elapsed=%ds" % (time.time() - started), flush=True)
+                with open("/work/cluster-ready", "w", encoding="utf-8") as fh:
+                    fh.write("ready\n")
+                deadline = time.time() + 600
+                while not os.path.exists("/work/verify-result") and time.time() < deadline:
+                    time.sleep(2)
+                if not os.path.exists("/work/verify-result"):
+                    raise RuntimeError("verify container did not write /work/verify-result")
+                with open("/work/verify-result", encoding="utf-8") as fh:
+                    result = fh.read().strip()
+                print("RESTORE_VERIFY_RESULT=%s" % result, flush=True)
+                ok = result == "ok"
+            except Exception as exc:
+                print("RESTORE_FAILED %s" % exc, file=sys.stderr, flush=True)
+                with open("/work/verify-result", "w", encoding="utf-8") as fh:
+                    fh.write("fail: %s" % exc)
+            finally:
+                try:
+                    delete_cluster()
+                except Exception as exc:
+                    print("RESTORE_CLEANUP_ERROR %s" % exc, file=sys.stderr, flush=True)
+                rto = int(time.time() - started)
+                print("RESTORE_RTO_SECONDS=%d result=%s" % (rto, "ok" if ok else "fail"), flush=True)
+                try:
+                    api(
+                        "PATCH",
+                        "/apis/batch/v1/namespaces/%s/jobs/%s" % (NS, JOB),
+                        {
+                            "metadata": {
+                                "annotations": {
+                                    "sca.io/restore-rto-seconds": str(rto),
+                                    "sca.io/restore-result": "ok" if ok else "fail",
+                                }
+                            }
+                        },
+                        content_type="application/merge-patch+json",
+                    )
+                except Exception as exc:
+                    print("RESTORE_ANNOTATION_ERROR %s" % exc, file=sys.stderr, flush=True)
+            return 0 if ok else 1
+
+
+        if __name__ == "__main__":
+            sys.exit(main())
+      verify.sh: |
+        #!/bin/sh
+        # Verify the temporary restored Cluster is usable and report data freshness.
+        # In the platform-only phase there are no service tables yet: SELECT 1, the app
+        # schema and row-count/freshness checks form the contract. Set EXPECTED_MIN_ROWS
+        # (and a service table with a timestamp column) when services onboard.
+        set -eu
+        : "${PGHOST:?PGHOST is required}"
+        : "${PGDATABASE:=app}"
+        : "${HOME:=/work}"
+        : "${TMPDIR:=/work/tmp}"
+        : "${PGSSLMODE:=verify-full}"
+        : "${PGSSLROOTCERT:=/tls/ca.crt}"
+        : "${RESTORE_TIMEOUT_SECONDS:=3600}"
+        mkdir -p "${TMPDIR}"
+        deadline=$(( $(date +%s) + RESTORE_TIMEOUT_SECONDS ))
+        while [ ! -f /work/cluster-ready ]; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "RESTORE_VERIFY_RESULT=fail: cluster-ready timeout" > /work/verify-result
+            exit 1
+          fi
+          sleep 2
+        done
+        pg_deadline=$(( $(date +%s) + 300 ))
+        while : ; do
+          one="$(psql -tAc "SELECT 1" 2>/dev/null || true)"
+          [ "$one" = "1" ] && break
+          if [ "$(date +%s)" -ge "$pg_deadline" ]; then
+            echo "RESTORE_VERIFY_RESULT=fail: SELECT 1 did not succeed" > /work/verify-result
+            exit 1
+          fi
+          sleep 5
+        done
+        tables="$(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'app'")"
+        rows="$(psql -tAc "SELECT coalesce(sum(n_live_tup), 0) FROM pg_stat_user_tables WHERE schemaname = 'app'")"
+        checked_at="$(psql -tAc "SELECT to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")"
+        printf 'RESTORE_SELECT_1=1 tables=%s rows=%s checked_at=%s\n' "$tables" "$rows" "$checked_at"
+        if [ -n "${EXPECTED_MIN_ROWS:-}" ]; then
+          case "${EXPECTED_MIN_ROWS}" in
+            *[!0-9]*|'')
+              echo "RESTORE_VERIFY_RESULT=fail: invalid EXPECTED_MIN_ROWS" > /work/verify-result
+              exit 1
+              ;;
+          esac
+          if [ "$rows" -lt "$EXPECTED_MIN_ROWS" ]; then
+            echo "RESTORE_VERIFY_RESULT=fail: rows=${rows} < EXPECTED_MIN_ROWS=${EXPECTED_MIN_ROWS}" > /work/verify-result
+            exit 1
+          fi
+        fi
+        echo "ok" > /work/verify-result
+  - apiVersion: barmancloud.cnpg.io/v1
+    kind: ObjectStore
+    metadata:
+      name: postgres-app-restore-qa
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "20"
+    spec:
+      # The Barman Cloud plugin resolves barmanObjectName in the Cluster's own
+      # namespace, so db-restore-test needs its own ObjectStore pointing at the
+      # exact same prefix as objectstore-postgres-app-qa.yaml.
+      retentionPolicy: "30d"
+      configuration:
+        destinationPath: s3://sca-qa-cnpg/postgres-app
+        s3Credentials:
+          accessKeyId:
+            name: cnpg-backup-credentials
+            key: ACCESS_KEY_ID
+          secretAccessKey:
+            name: cnpg-backup-credentials
+            key: ACCESS_SECRET_KEY
+          region:
+            name: cnpg-backup-credentials
+            key: AWS_REGION
+        wal:
+          compression: gzip
+          maxParallel: 2
+        data:
+          compression: gzip
+  - apiVersion: batch/v1
+    kind: CronJob
+    metadata:
+      name: postgres-restore-verify
+      namespace: db-restore-test
+      annotations:
+        argocd.argoproj.io/sync-wave: "40"
+    spec:
+      schedule: "0 4 1 * *"
+      concurrencyPolicy: Forbid
+      successfulJobsHistoryLimit: 1
+      failedJobsHistoryLimit: 3
+      startingDeadlineSeconds: 300
+      jobTemplate:
+        spec:
+          backoffLimit: 0
+          activeDeadlineSeconds: 4200
+          template:
+            metadata:
+              labels:
+                app.kubernetes.io/name: postgres-restore-verify
+                app.kubernetes.io/part-of: postgres-app
+            spec:
+              serviceAccountName: postgres-restore-verify
+              # Least-privilege token: only the orchestrator container mounts
+              # a short-lived projected SA token (plus the in-cluster CA) to
+              # create/delete the temporary Cluster and annotate the Job.
+              automountServiceAccountToken: false
+              restartPolicy: Never
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 10001
+                runAsGroup: 10001
+                fsGroup: 10001
+                seccompProfile:
+                  type: RuntimeDefault
+              tolerations:
+                - key: node-role.kubernetes.io/control-plane
+                  operator: Exists
+                  effect: NoSchedule
+                - key: node-role.kubernetes.io/master
+                  operator: Exists
+                  effect: NoSchedule
+              containers:
+                - name: orchestrator
+                  image: amazon/aws-cli:2.38.1@sha256:733d5be1015825e4038c6016f3fa9954868ddee1f611b73be795a9cc2e706bfd
+                  imagePullPolicy: IfNotPresent
+                  command:
+                    - /usr/bin/python3
+                    - /scripts/orchestrate.py
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop:
+                        - ALL
+                  resources:
+                    requests:
+                      cpu: 10m
+                      memory: 64Mi
+                    limits:
+                      cpu: 200m
+                      memory: 128Mi
+                  env:
+                    - name: HOME
+                      value: /work
+                    - name: TMPDIR
+                      value: /work/tmp
+                    - name: RESTORE_NAMESPACE
+                      value: db-restore-test
+                    - name: RESTORE_CLUSTER_NAME
+                      value: postgres-app-restore-verify
+                    - name: RESTORE_STORAGE_SIZE
+                      value: 10Gi
+                    - name: BARMAN_OBJECT_NAME
+                      value: postgres-app-restore-qa
+                    - name: DB_NODE_SELECTOR
+                      value: "1"
+                    - name: JOB_NAME
+                      valueFrom:
+                        fieldRef:
+                          fieldPath: metadata.labels['job-name']
+                  volumeMounts:
+                    - name: scripts
+                      mountPath: /scripts
+                      readOnly: true
+                    - name: work
+                      mountPath: /work
+                    - name: sa-token
+                      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                      readOnly: true
+                - name: verify
+                  image: ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie@sha256:ebf3919504d7523a63e8e2fee9b051211de714644b36469275558c624afd50ec
+                  imagePullPolicy: IfNotPresent
+                  command:
+                    - /bin/sh
+                    - /scripts/verify.sh
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop:
+                        - ALL
+                  resources:
+                    requests:
+                      cpu: 10m
+                      memory: 64Mi
+                    limits:
+                      cpu: 200m
+                      memory: 128Mi
+                  env:
+                    - name: HOME
+                      value: /work
+                    - name: TMPDIR
+                      value: /work/tmp
+                    - name: PGHOST
+                      value: postgres-app-restore-verify-rw.db-restore-test.svc.cluster.local
+                    - name: PGPORT
+                      value: "5432"
+                    - name: PGDATABASE
+                      value: app
+                    - name: PGUSER
+                      valueFrom:
+                        secretKeyRef:
+                          name: postgres-app-credentials
+                          key: username
+                    - name: PGPASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: postgres-app-credentials
+                          key: password
+                  volumeMounts:
+                    - name: scripts
+                      mountPath: /scripts
+                      readOnly: true
+                    - name: work
+                      mountPath: /work
+                    - name: ca
+                      mountPath: /tls
+                      readOnly: true
+              volumes:
+                - name: scripts
+                  configMap:
+                    name: postgres-restore-scripts
+                    defaultMode: 0444
+                - name: work
+                  emptyDir: {}
+                - name: sa-token
+                  projected:
+                    sources:
+                      - serviceAccountToken:
+                          path: token
+                          expirationSeconds: 3600
+                      - configMap:
+                          name: kube-root-ca.crt
+                          items:
+                            - key: ca.crt
+                              path: ca.crt
+                - name: ca
+                  secret:
+                    secretName: postgres-app-restore-verify-ca
+                    defaultMode: 0444
+                    items:
+                      - key: ca.crt
+                        path: ca.crt

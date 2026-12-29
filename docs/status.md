@@ -236,6 +236,20 @@ mTLS.
 | Release promotion | tags are cut automatically and the release goes out as a **full release held off `latest`**; `release-publish.yml` (manual) is the only step that moves the `latest` pointer, on a human go/no-go (see [versioning.md](versioning.md)) |
 | dev / qa / prod clusters | pending (provisioned by terraform/ansible, outside this repo) |
 
+**PostgreSQL hardening · backup and restore (#123, #124).** All eight CNPG
+`Cluster`s bound WAL archive lag to `archive_timeout: "5min"` outside `local`
+(`60s` on `local` for the PITR smoke) and label their PVCs
+`velero.io/exclude-from-backup: "true"`, matched by the Velero schedule's
+`excludedLabels`. `local` provisions a `cnpg-objectlock-test` scratch bucket
+with versioning, Governance Object Lock (14d) and non-current version lifecycle
+expiration, validated by the smoke. A dormant monthly
+`CronJob/postgres-restore-verify` (`0 4 1 * *`) in `db-restore-test` restores
+`postgres-app` into a temporary `Cluster`, checks `SELECT 1`/row counts,
+records the RTO on the `Job` and always cleans up; radar rules flag failure,
+overdue runs and RTO > 2h. See [restore.md](restore.md). IRSA/Pod Identity and
+external bucket Object Lock/KMS are Terraform IaC follow-ups; the live measured
+RTO is recorded in #124 after the first opt-in verification run.
+
 ## Known accepted limitations
 
 | # | Limitation | Current behavior | To close |

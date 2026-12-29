@@ -38,11 +38,17 @@ spec:
         - CREATE EXTENSION IF NOT EXISTS pgaudit;
   postgresql:
     parameters:
-      # Bound the WAL archive lag for the restore smoke.
-      archive_timeout: "60s"
+      # RPO 5m: bound WAL archive lag to five minutes on non-local profiles.
+      archive_timeout: "5min"
       pgaudit.log: "ddl, role"
   storage:
     size: 5Gi
+    pvcTemplate:
+      metadata:
+        labels:
+          # Barman Cloud plugin backups/PITR own PostgreSQL data; exclude these
+          # PVCs from Velero's scheduled volume snapshots.
+          velero.io/exclude-from-backup: "true"
   resources:
     requests:
       cpu: "1"

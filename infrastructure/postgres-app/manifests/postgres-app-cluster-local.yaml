@@ -52,6 +52,12 @@ spec:
       archive_timeout: "60s"
   storage:
     size: 1Gi
+    pvcTemplate:
+      metadata:
+        labels:
+          # Barman Cloud plugin backups/PITR own PostgreSQL data; exclude these
+          # PVCs from Velero's scheduled volume snapshots.
+          velero.io/exclude-from-backup: "true"
   resources:
     requests:
       cpu: 50m

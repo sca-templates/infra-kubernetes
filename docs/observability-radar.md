@@ -70,6 +70,15 @@ auto-syncs. Production still requires a human. `PrometheusRule/sca-radar` in
 | --- | --- | --- | --- |
 | `ProdSyncPending` | `argocd_app_info{name=~".*-prod",sync_status!="Synced"} == 1` for `5m` | info | start the deploy-window review |
 | `RadarCanary` | `vector(1)` (always firing) | info | canary for rule evaluation and webhook routing; distinct from the chart's `Watchdog` (`severity: none`) |
+| `PostgresRestoreJobFailed` | `kube_job_status_failed{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"} > 0` | info | check the monthly restore verification logs; see [restore.md](restore.md) |
+| `PostgresRestoreOverdue` | >32 days since `kube_cronjob_status_last_schedule_time` for `db-restore-test/postgres-restore-verify` | info | check CronJob suspension, schedule and kube-state-metrics |
+| `PostgresRestoreRtoExceeded` | measured monthly restore RTO > `7200s` (`sca:postgres_restore_rto_seconds:max`) | info | investigate object-store transfer and CNPG bootstrap timings |
+
+The recording rule `sca:postgres_restore_rto_seconds:max` derives the RTO from
+`kube_job_status_completion_time - kube_job_status_start_time`
+(kube-state-metrics), so no Pushgateway is needed. The monthly Job also writes
+`sca.io/restore-rto-seconds` and `sca.io/restore-result` annotations for a
+filtered `kubectl get job` report.
 
 `DeploymentWindowOpen` (window schedule) and tracking-issue coalescence (window
 block) are **future contracts**, not implemented in M2: they need a deploy-window
