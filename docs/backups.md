@@ -382,7 +382,10 @@ The #123/#124 hardening adds static/smoke assertions for `archive_timeout`
 (`5min` outside `local`), the Velero exclusion label on the live PVCs and its
 effect on a real backup, the `cnpg-objectlock-test` Governance retention/lifecycle
 round-trip, and the dormant monthly restore verification wiring in
-`db-restore-test`. The live measured RTO for the monthly Job is recorded in
-issue #124 after its first opt-in execution
-(`SMOKE_CNPG_RESTORE_JOB=1 make smoke COMPONENT=postgres-app`, see
+`db-restore-test`. The first live run of the monthly Job, on `local` on
+2026-12-30, restored `postgres-app` with `result=ok` and an RTO of **84 s**
+(`Cluster` Ready in 81 s) and left no `Cluster` or PVC behind. The database was
+practically empty (`rows=0`), so this proves the procedure, not the 2h objective
+for production-sized data. Repeat it with
+`SMOKE_CNPG_RESTORE_JOB=1 make smoke COMPONENT=postgres-app` (see
 [restore.md](restore.md#trigger-a-verification-run-and-read-a-compact-report)).

@@ -247,8 +247,9 @@ expiration, validated by the smoke. A dormant monthly
 `postgres-app` into a temporary `Cluster`, checks `SELECT 1`/row counts,
 records the RTO on the `Job` and always cleans up; radar rules flag failure,
 overdue runs and RTO > 2h. See [restore.md](restore.md). IRSA/Pod Identity and
-external bucket Object Lock/KMS are Terraform IaC follow-ups; the live measured
-RTO is recorded in #124 after the first opt-in verification run.
+external bucket Object Lock/KMS are Terraform IaC follow-ups; the first
+live run on `local` (2026-12-30) measured an RTO of 84 s on a practically empty
+database (see [backups.md](backups.md#validation-status)).
 
 ## Known accepted limitations
 
