@@ -740,17 +740,26 @@ mkdir -p "${HOME}/.aws"
 printf '[default]\nregion = us-east-1\ns3 =\n  addressing_style = path\n' > "${HOME}/.aws/config"
 endpoint=http://floci.cloud.svc.cluster.local:4566
 bucket=cnpg-objectlock-test
-aws --endpoint-url "${endpoint}" s3api put-object --bucket "${bucket}" --key "${KEY}" --body /dev/null >/dev/null
+# The CLI only accepts a regular file as --body (not /dev/null).
+printf 'object-lock-smoke' > "${HOME}/body"
+# Retention protects object *versions*: on a versioned bucket a DeleteObject
+# without a version id always succeeds, because it only adds a delete marker.
+version="$(aws --endpoint-url "${endpoint}" s3api put-object --bucket "${bucket}" --key "${KEY}" \
+  --body "${HOME}/body" --query VersionId --output text)"
+case "${version}" in
+  ''|None|null) echo "FAIL: put-object returned no VersionId (versioning is off)" >&2; exit 1 ;;
+esac
 retention="$(aws --endpoint-url "${endpoint}" s3api get-object-retention --bucket "${bucket}" --key "${KEY}")"
 printf '%s' "${retention}" | grep -q '"Mode": "GOVERNANCE"'
-if aws --endpoint-url "${endpoint}" s3api delete-object --bucket "${bucket}" --key "${KEY}" >/dev/null 2>&1; then
-  echo "FAIL: Governance retention allowed a plain DeleteObject" >&2
+if aws --endpoint-url "${endpoint}" s3api delete-object --bucket "${bucket}" --key "${KEY}" \
+  --version-id "${version}" >/dev/null 2>&1; then
+  echo "FAIL: Governance retention allowed deleting a protected version" >&2
   exit 1
 fi
 aws --endpoint-url "${endpoint}" s3api get-bucket-lifecycle-configuration \
   --bucket "${bucket}" | grep -q 'NoncurrentVersionExpiration'
 aws --endpoint-url "${endpoint}" s3api delete-object --bucket "${bucket}" --key "${KEY}" \
-  --bypass-governance-retention >/dev/null
+  --version-id "${version}" --bypass-governance-retention >/dev/null
 echo "FLOCI_OBJECT_LOCK_OK mode=GOVERNANCE days=14 lifecycle=NoncurrentVersionExpiration"
 SCRIPT
   kubectl -n "$NAMESPACE" create configmap "$OBJECTLOCK_JOB" --dry-run=client -o yaml \
@@ -765,7 +774,8 @@ metadata:
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 180
-  ttlSecondsAfterFinished: 60
+  # Outlives the wait below, so a failed Job still has logs to print.
+  ttlSecondsAfterFinished: 600
   template:
     spec:
       automountServiceAccountToken: false

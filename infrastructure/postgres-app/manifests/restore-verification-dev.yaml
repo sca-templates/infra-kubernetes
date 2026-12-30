@@ -394,6 +394,13 @@ items:
         : "${PGSSLROOTCERT:=/tls/ca.crt}"
         : "${RESTORE_TIMEOUT_SECONDS:=3600}"
         mkdir -p "${TMPDIR}"
+        # Credentials come from the mounted Secret (CKV_K8S_35), through a 0600
+        # pgpass; `:` and `\` must be escaped there.
+        PGUSER="$(cat /credentials/username)"
+        PGPASSFILE="${TMPDIR}/pgpass"
+        export PGUSER PGPASSFILE PGSSLMODE PGSSLROOTCERT
+        (umask 077; printf '*:*:*:%s:%s\n' "${PGUSER}" \
+          "$(sed -e 's/[\\:]/\\&/g' /credentials/password)" > "${PGPASSFILE}")
         deadline=$(( $(date +%s) + RESTORE_TIMEOUT_SECONDS ))
         while [ ! -f /work/cluster-ready ]; do
           # The orchestrator already recorded a failure: do not hold the Job open.
@@ -576,21 +583,11 @@ items:
                     - name: TMPDIR
                       value: /work/tmp
                     - name: PGHOST
-                      value: postgres-app-restore-verify-rw.db-restore-test.svc.cluster.local
+                      value: postgres-app-restore-verify-rw.db-restore-test.svc
                     - name: PGPORT
                       value: "5432"
                     - name: PGDATABASE
                       value: app
-                    - name: PGUSER
-                      valueFrom:
-                        secretKeyRef:
-                          name: postgres-app-credentials
-                          key: username
-                    - name: PGPASSWORD
-                      valueFrom:
-                        secretKeyRef:
-                          name: postgres-app-credentials
-                          key: password
                   volumeMounts:
                     - name: scripts
                       mountPath: /scripts
@@ -599,6 +596,9 @@ items:
                       mountPath: /work
                     - name: ca
                       mountPath: /tls
+                      readOnly: true
+                    - name: credentials
+                      mountPath: /credentials
                       readOnly: true
               volumes:
                 - name: scripts
@@ -618,6 +618,11 @@ items:
                           items:
                             - key: ca.crt
                               path: ca.crt
+                - name: credentials
+                  secret:
+                    secretName: postgres-app-credentials
+                    # fsGroup 10001 grants the container user group read.
+                    defaultMode: 0440
                 - name: ca
                   secret:
                     secretName: postgres-app-restore-verify-ca

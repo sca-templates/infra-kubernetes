@@ -148,7 +148,7 @@ The `local` `floci-buckets` `PreSync` Job creates `cnpg-objectlock-test` with
 versioning, Governance Object Lock (14 days) and `NoncurrentVersionExpiration`
 (7 days) for non-current versions. `make smoke COMPONENT=postgres-app` runs a
 short AWS CLI Job that puts an object, asserts `GetObjectRetention` reports
-`GOVERNANCE`, proves a plain `DeleteObject` fails, verifies the lifecycle rule
+`GOVERNANCE`, proves deleting the protected version fails, verifies the lifecycle rule
 and removes its scratch object with `--bypass-governance-retention`.
 
 On `dev`/`qa`/`prod`, Object Lock and KMS encryption are provisioned by
