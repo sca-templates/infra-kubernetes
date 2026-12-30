@@ -33,8 +33,22 @@ DATABASE=""
 RESTORE_CLUSTER=""
 BACKUPS=()
 TLS_NAMESPACES=()
+OBJECTLOCK_JOB=""
+RESTORE_VERIFY_JOB=""
 
 cleanup() {
+  if [ -n "$OBJECTLOCK_JOB" ]; then
+    kubectl -n "$NAMESPACE" delete configmap "$OBJECTLOCK_JOB" \
+      --ignore-not-found >/dev/null 2>&1 || true
+  fi
+  if [ -n "$RESTORE_VERIFY_JOB" ]; then
+    kubectl -n db-restore-test delete job "$RESTORE_VERIFY_JOB" \
+      --ignore-not-found >/dev/null 2>&1 || true
+  fi
+  if [ -n "$OBJECTLOCK_JOB" ]; then
+    kubectl -n "$NAMESPACE" delete job "$OBJECTLOCK_JOB" \
+      --ignore-not-found >/dev/null 2>&1 || true
+  fi
   if [ -n "$RESTORE_CLUSTER" ]; then
     timeout 120 kubectl -n "$NAMESPACE" delete cluster "$RESTORE_CLUSTER" \
       --ignore-not-found --wait=true >/dev/null 2>&1 || true
@@ -650,6 +664,221 @@ run_latest_restore_test() {
   echo "  latest: A=1 B=1"
 }
 
+verify_backup_hardening() {
+  local cluster expected_timeout actual_timeout excluded
+  expected_timeout="5min"
+  [ "${ENV_NAME:-local}" = "local" ] && expected_timeout="60s"
+  for cluster in postgres-app zitadel-db; do
+    echo "── smoke(postgres-app): ${cluster} RPO and Velero PVC exclusion"
+    actual_timeout="$(kubectl -n "$NAMESPACE" get cluster "$cluster" \
+      -o jsonpath='{.spec.postgresql.parameters.archive_timeout}' 2>/dev/null || true)"
+    [ "$actual_timeout" = "$expected_timeout" ] || {
+      echo "FAIL: ${cluster} archive_timeout=${actual_timeout:-<none>}, expected ${expected_timeout}" >&2
+      exit 1
+    }
+    # Read the live PVCs, not the Cluster spec: every one must carry the label.
+    excluded="$(kubectl -n "$NAMESPACE" get pvc -l "cnpg.io/cluster=${cluster}" \
+      -o jsonpath='{range .items[*]}{.metadata.labels.velero\.io/exclude-from-backup}{"\n"}{end}' | sort -u)"
+    [ "$excluded" = "true" ] || {
+      echo "FAIL: ${cluster} PVCs do not carry velero.io/exclude-from-backup=true" >&2
+      exit 1
+    }
+  done
+}
+
+verify_restore_verification_resources() {
+  local cron_ns="db-restore-test" schedule policy store
+  echo "── smoke(postgres-app): monthly restore verification wiring"
+  kubectl -n "$cron_ns" get cronjob postgres-restore-verify >/dev/null || {
+    echo "FAIL: CronJob ${cron_ns}/postgres-restore-verify is missing" >&2
+    exit 1
+  }
+  schedule="$(kubectl -n "$cron_ns" get cronjob postgres-restore-verify -o jsonpath='{.spec.schedule}')"
+  policy="$(kubectl -n "$cron_ns" get cronjob postgres-restore-verify -o jsonpath='{.spec.concurrencyPolicy}')"
+  [ "$schedule" = "0 4 1 * *" ] && [ "$policy" = "Forbid" ] || {
+    echo "FAIL: restore CronJob schedule=${schedule} concurrencyPolicy=${policy}" >&2
+    exit 1
+  }
+  kubectl -n "$cron_ns" get role postgres-restore-verify >/dev/null || {
+    echo "FAIL: Role ${cron_ns}/postgres-restore-verify is missing" >&2
+    exit 1
+  }
+  kubectl -n "$cron_ns" get networkpolicy postgres-restore-verify-ingress postgres-restore-verify-egress >/dev/null || {
+    echo "FAIL: restore NetworkPolicies in ${cron_ns} are missing" >&2
+    exit 1
+  }
+  store="$(kubectl -n "$cron_ns" get objectstore -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)"
+  printf '%s' "$store" | grep -q 'postgres-app-restore-' || {
+    echo "FAIL: no same-namespace restore ObjectStore in ${cron_ns}" >&2
+    exit 1
+  }
+  # The smoke must never trigger a restore Job by itself.
+  active="$(kubectl -n "$cron_ns" get jobs -l job-name=postgres-restore-verify \
+    -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true)"
+  [ -z "$active" ] || {
+    echo "FAIL: unexpected restore verification Job(s) in ${cron_ns}: ${active}" >&2
+    exit 1
+  }
+}
+
+verify_object_lock() {
+  local key="objectlock-smoke-${SUFFIX}" image="${AWS_CLI_IMAGE:-amazon/aws-cli:2.38.1}"
+  # Object Lock validation uses Floci's scratch bucket; external S3 buckets are
+  # provisioned by Terraform and validated there out of band.
+  if [ "${SMOKE_CNPG_OBJECT_LOCK:-1}" != "1" ] || [ "${ENV_NAME:-local}" != "local" ]; then
+    echo "── smoke(postgres-app): Object Lock check skipped (Floci scratch bucket is local-only)"
+    return 0
+  fi
+  OBJECTLOCK_JOB="objectlock-smoke-${SUFFIX}"
+  echo "── smoke(postgres-app): Object Lock Governance on cnpg-objectlock-test"
+  # Keep the pod script in a ConfigMap so its shell variables are never
+  # expanded by the host-side heredoc that builds the Job.
+  script_file="$(mktemp)"
+  cat > "$script_file" <<'SCRIPT'
+set -eu
+mkdir -p "${HOME}/.aws"
+printf '[default]\nregion = us-east-1\ns3 =\n  addressing_style = path\n' > "${HOME}/.aws/config"
+endpoint=http://floci.cloud.svc.cluster.local:4566
+bucket=cnpg-objectlock-test
+# The CLI only accepts a regular file as --body (not /dev/null).
+printf 'object-lock-smoke' > "${HOME}/body"
+# Retention protects object *versions*: on a versioned bucket a DeleteObject
+# without a version id always succeeds, because it only adds a delete marker.
+version="$(aws --endpoint-url "${endpoint}" s3api put-object --bucket "${bucket}" --key "${KEY}" \
+  --body "${HOME}/body" --query VersionId --output text)"
+case "${version}" in
+  ''|None|null) echo "FAIL: put-object returned no VersionId (versioning is off)" >&2; exit 1 ;;
+esac
+retention="$(aws --endpoint-url "${endpoint}" s3api get-object-retention --bucket "${bucket}" --key "${KEY}")"
+printf '%s' "${retention}" | grep -q '"Mode": "GOVERNANCE"'
+if aws --endpoint-url "${endpoint}" s3api delete-object --bucket "${bucket}" --key "${KEY}" \
+  --version-id "${version}" >/dev/null 2>&1; then
+  echo "FAIL: Governance retention allowed deleting a protected version" >&2
+  exit 1
+fi
+aws --endpoint-url "${endpoint}" s3api get-bucket-lifecycle-configuration \
+  --bucket "${bucket}" | grep -q 'NoncurrentVersionExpiration'
+aws --endpoint-url "${endpoint}" s3api delete-object --bucket "${bucket}" --key "${KEY}" \
+  --version-id "${version}" --bypass-governance-retention >/dev/null
+echo "FLOCI_OBJECT_LOCK_OK mode=GOVERNANCE days=14 lifecycle=NoncurrentVersionExpiration"
+SCRIPT
+  kubectl -n "$NAMESPACE" create configmap "$OBJECTLOCK_JOB" --dry-run=client -o yaml \
+    --from-file="check.sh=${script_file}" | kubectl apply -f - >/dev/null
+  rm -f "$script_file"
+  kubectl -n "$NAMESPACE" apply -f - >/dev/null <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${OBJECTLOCK_JOB}
+  namespace: ${NAMESPACE}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  # Outlives the wait below, so a failed Job still has logs to print.
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aws
+          image: ${image}
+          command: ["/bin/sh", "/scripts/check.sh"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: AWS_ACCESS_KEY_ID
+              value: test
+            - name: AWS_SECRET_ACCESS_KEY
+              value: test
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+            - name: AWS_PAGER
+              value: ""
+            - name: KEY
+              value: ${key}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 0
+              memory: 0
+            limits:
+              cpu: "1"
+              memory: 128Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: ${OBJECTLOCK_JOB}
+            defaultMode: 0444
+        - name: tmp
+          emptyDir: {}
+EOF
+  if ! kubectl -n "$NAMESPACE" wait --for=condition=complete "job/${OBJECTLOCK_JOB}" --timeout=180s >/dev/null; then
+    echo "FAIL: Object Lock Job ${OBJECTLOCK_JOB} did not complete" >&2
+    kubectl -n "$NAMESPACE" logs "job/${OBJECTLOCK_JOB}" --all-containers --tail=30 >&2 || true
+    exit 1
+  fi
+  kubectl -n "$NAMESPACE" logs "job/${OBJECTLOCK_JOB}" | grep 'FLOCI_OBJECT_LOCK_OK'
+}
+
+run_restore_job_on_opt_in() {
+  # Opt-in (SMOKE_CNPG_RESTORE_JOB=1): execute the monthly CronJob once to
+  # measure the real RTO and record it in docs/restore.md. Printed output is
+  # filtered to the RESTORE_* markers and the Job's RTO annotations.
+  [ "${SMOKE_CNPG_RESTORE_JOB:-0}" = "1" ] || return 0
+  RESTORE_VERIFY_JOB="postgres-restore-verify-smoke-${SUFFIX}"
+  echo "── smoke(postgres-app): executing monthly restore verification (opt-in)"
+  kubectl -n db-restore-test create job --from=cronjob/postgres-restore-verify "$RESTORE_VERIFY_JOB" >/dev/null
+  deadline=$(( $(date +%s) + DEADLINE_SECONDS ))
+  while : ; do
+    status="$(kubectl -n db-restore-test get job "$RESTORE_VERIFY_JOB" \
+      -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}' 2>/dev/null || true)"
+    printf '%s' "$status" | grep -q 'Complete=True' && break
+    if printf '%s' "$status" | grep -q 'Failed=True'; then
+      echo "FAIL: restore verification Job ${RESTORE_VERIFY_JOB} failed" >&2
+      break
+    fi
+    [ "$(date +%s)" -lt "$deadline" ] || {
+      echo "FAIL: restore verification Job ${RESTORE_VERIFY_JOB} timed out" >&2
+      break
+    }
+    sleep "$POLL"
+  done
+  for container in orchestrator verify; do
+    kubectl -n db-restore-test logs "job/${RESTORE_VERIFY_JOB}" -c "$container" 2>/dev/null \
+      | grep -E 'RESTORE_|K8S_API_ERROR' || true
+  done
+  kubectl -n db-restore-test get job "$RESTORE_VERIFY_JOB" \
+    -o jsonpath='{range .metadata.annotations}{@}{"\n"}{end}' | grep 'sca.io/restore-' || true
+  printf '%s' "$status" | grep -q 'Complete=True' || exit 1
+  rto="$(kubectl -n db-restore-test get job "$RESTORE_VERIFY_JOB" \
+    -o jsonpath='{.metadata.annotations.sca\.io/restore-rto-seconds}' 2>/dev/null || true)"
+  result="$(kubectl -n db-restore-test get job "$RESTORE_VERIFY_JOB" \
+    -o jsonpath='{.metadata.annotations.sca\.io/restore-result}' 2>/dev/null || true)"
+  [ "$result" = "ok" ] || { echo "FAIL: restore result=${result:-<none>}" >&2; exit 1; }
+  echo "  RTO: ${rto}s (result=${result})"
+}
+
 verify_cluster postgres-app postgres-app-credentials app "app@app" "pgaudit,pg_stat_statements,vector" 1
 verify_image_and_qos postgres-app
 verify_roles postgres-app postgres-app-credentials app
@@ -660,5 +889,9 @@ verify_image_and_qos zitadel-db
 verify_roles zitadel-db zitadel-db-credentials zitadel
 verify_tls zitadel-db zitadel-db-credentials zitadel
 run_latest_restore_test
+verify_backup_hardening
+verify_restore_verification_resources
+verify_object_lock
+run_restore_job_on_opt_in
 
-echo "[OK] smoke(postgres-app): postgres-app + zitadel-db Ready, pgaudit, least-privilege roles, Guaranteed QoS, TLS verified, plugin WAL archiving green, backups restored"
+echo "[OK] smoke(postgres-app): postgres-app + zitadel-db Ready, pgaudit, least-privilege roles, Guaranteed QoS, TLS verified, plugin WAL archiving green, backups restored, RPO 5m/60s, Velero PVC exclusion, Object Lock and monthly restore wiring green"

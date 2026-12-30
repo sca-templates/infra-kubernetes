@@ -35,3 +35,60 @@ spec:
             summary: "SCA radar canary"
             description: "Synthetic always-firing rule that proves Prometheus rule evaluation and Alertmanager routing to the radar webhook."
             runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/observability-radar.md"
+    - name: sca-postgres-restore.rules
+      rules:
+        - record: sca:postgres_restore_rto_seconds:max
+          expr: |
+            max(
+              kube_job_status_completion_time{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"}
+                - kube_job_status_start_time{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"}
+            )
+    - name: sca-postgres-restore-alerts.rules
+      rules:
+        - alert: PostgresRestoreJobFailed
+          expr: kube_job_status_failed{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"} > 0
+          for: 0m
+          labels:
+            severity: info
+            radar: "true"
+          annotations:
+            summary: "Monthly PostgreSQL restore verification failed"
+            description: >-
+              Job {{ $labels.job_name }} in {{ $labels.namespace }} failed.
+              Check the orchestrator and verify container logs, then follow the
+              disaster restore runbook.
+            runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/restore.md"
+        - alert: PostgresRestoreOverdue
+          expr: |
+            time()
+              - max(kube_cronjob_status_last_schedule_time{namespace="db-restore-test",cronjob="postgres-restore-verify"})
+                > 2764800
+            and on() max(kube_cronjob_status_last_schedule_time{namespace="db-restore-test",cronjob="postgres-restore-verify"}) > 0
+          for: 5m
+          labels:
+            severity: info
+            radar: "true"
+          annotations:
+            summary: "Monthly PostgreSQL restore verification has not run in 32 days"
+            description: >-
+              CronJob db-restore-test/postgres-restore-verify has no successful
+              schedule in over 32 days. Check CronJob suspension, the schedule
+              and kube-state-metrics scrape health.
+            runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/restore.md"
+        - alert: PostgresRestoreRtoExceeded
+          expr: |
+            max(
+              kube_job_status_completion_time{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"}
+                - kube_job_status_start_time{namespace="db-restore-test",job_name=~"postgres-restore-verify-.*"}
+            ) > 7200
+          for: 0m
+          labels:
+            severity: info
+            radar: "true"
+          annotations:
+            summary: "PostgreSQL restore verification RTO exceeded 2h"
+            description: >-
+              The monthly restore verification Job took more than 7200 seconds
+              (target RTO). Inspect the object-store transfer and CNPG
+              bootstrap timings before relying on this recovery path.
+            runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/restore.md"

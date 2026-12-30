@@ -44,6 +44,40 @@ External buckets must exist before the first scheduled backup. Create them out
 of band and grant the credentials write, list, and delete permissions on their
 prefixes.
 
+### RPO and Velero exclusion
+
+All eight `Cluster`s set `archive_timeout: "5min"` outside `local` (which keeps
+`60s` so the PITR smoke does not wait for a full WAL segment), bounding WAL
+archival lag to the 5-minute RPO. Every `Cluster` sets
+`inheritedMetadata.labels["velero.io/exclude-from-backup"]: "true"`, which CNPG
+propagates to its PVCs and the other objects it generates. Velero skips that
+label natively, so the `Schedule` needs no matching field. Velero therefore
+backs up Kubernetes objects (and non-CNPG volumes where a CSI driver exists)
+without taking crash-consistent snapshots of PostgreSQL data volumes; CNPG
+Barman Cloud remains the authoritative datastore backup.
+
+### Object Lock
+
+The `local` `floci-buckets` Job provisions `cnpg-objectlock-test` — versioning,
+Governance Object Lock for 14 days and `NoncurrentVersionExpiration` (7 days) —
+as a scratch bucket validated by `make smoke COMPONENT=postgres-app`. Governance
+retention is shorter than the 7/30/90-day Barman retention so plugin-managed
+expiration still works; `dev`/`qa`/`prod` provision Object Lock and KMS on their
+external buckets in Terraform (with `s3:BypassGovernanceRetention` denied to the
+CNPG pod role). See [restore.md](restore.md#object-lock-verification).
+
+### IRSA / Pod Identity contract (Terraform follow-up)
+
+`ObjectStore`s currently authenticate with `secret/cnpg/<env>` projected by ESO.
+IRSA/Pod Identity needs an OIDC provider, IAM role and trust policy that do not
+exist in this repository; they belong to the Terraform IaC phase. Once Terraform
+provisions the role, switch each `ObjectStore` to
+`spec.configuration.s3Credentials.inheritFromIAMRole: true` (dropping the
+`accessKeyId`/`secretAccessKey` fields), annotate the CNPG `Cluster` service
+account via `spec.serviceAccountTemplate.metadata.annotations["eks.amazonaws.com/role-arn"]`,
+and keep `region` from the projected Secret or `endpointURL`'s region. `local`
+(Floci EKS) has no real OIDC issuer, so it keeps static credentials.
+
 ## Credentials
 
 All object-store credentials live in Vault and are projected by ESO; no
@@ -67,6 +101,7 @@ backup jobs to run. See [secrets.md](secrets.md).
 | `postgres-app` base backup | `ScheduledBackup/postgres-app-daily` | `0 30 1 * * *` (six-field CNPG cron) |
 | `zitadel-db` base backup | `ScheduledBackup/zitadel-db-daily` | `0 15 2 * * *` (six-field CNPG cron) |
 | Vault Raft snapshot | `CronJob/vault-raft-snapshot` | `30 1 * * *` |
+| Monthly restore verification | `CronJob/postgres-restore-verify` (`db-restore-test`) | `0 4 1 * *` |
 
 Cron expressions are evaluated by the Kubernetes controller in its timezone
 (UTC on this platform). CNPG uses a six-field expression with seconds first.
@@ -76,6 +111,7 @@ Cron expressions are evaluated by the Kubernetes controller in its timezone
 ```bash
 kubectl -n velero get backupstoragelocation,schedule,backup
 kubectl -n data get cluster,backup,scheduledbackup,objectstore
+kubectl -n db-restore-test get cronjob,job,objectstore,externalsecret
 kubectl -n vault get cronjob,job
 kubectl -n vault get externalsecret vault-snapshot-credentials
 ```
@@ -314,7 +350,8 @@ markers. Set `SMOKE_KEEP_VAULT_JOB=1` to keep the Job for inspection.
 | Velero `Backup` `PartiallyFailed` | A resource could not be backed up | `kubectl -n velero describe backup <name>`; inspect `status.errors` |
 | CNPG `ContinuousArchiving=False` | Missing `ObjectStore`, bucket/credentials, plugin sidecar or unreachable endpoint | `kubectl -n data describe cluster <name> objectstore <barmanObjectName>`; check the CNPG pod and plugin sidecar logs |
 | CNPG `Backup` `failed` | Barman or object-store error | `kubectl -n data describe backup <name>`; check `status.error` |
-| `NoSuchBucket` after a Floci restart | Local buckets were lost; the Velero `PreSync` Job already ran | re-sync `velero-local` so the `floci-buckets` Job recreates `velero`, `cnpg-backups` and `vault-snapshots` |
+| `NoSuchBucket` after a Floci restart | Local buckets were lost; the Velero `PreSync` Job already ran | re-sync `velero-local` so the `floci-buckets` Job recreates `velero`, `cnpg-backups`, `vault-snapshots` and `cnpg-objectlock-test` |
+| `PostgresRestoreJobFailed` / `PostgresRestoreOverdue` / `PostgresRestoreRtoExceeded` | Monthly verification Job failed, did not schedule, or exceeded 2h | follow [restore.md](restore.md#monthly-restore-verification-job) |
 | Vault Job `Init:Error` | `vault-snapshot` role/policy missing or TLS CA mismatch | re-run `bootstrap/seed-vault.sh`; check the init-container logs |
 | Vault upload fails | S3 credentials/bucket/endpoint wrong | check the `upload` container logs and `vault-snapshot-credentials` |
 | ExternalSecret not ready | Vault path missing or role wrong | `kubectl -n <ns> describe externalsecret <name>`; see [secrets.md](secrets.md) |
@@ -340,3 +377,15 @@ real run.
 
 `dev`/`qa`/`prod` still require their own external buckets and credentials
 before the same procedures can be exercised there.
+
+The #123/#124 hardening adds static/smoke assertions for `archive_timeout`
+(`5min` outside `local`), the Velero exclusion label on the live PVCs and its
+effect on a real backup, the `cnpg-objectlock-test` Governance retention/lifecycle
+round-trip, and the dormant monthly restore verification wiring in
+`db-restore-test`. The first live run of the monthly Job, on `local` on
+2026-12-30, restored `postgres-app` with `result=ok` and an RTO of **84 s**
+(`Cluster` Ready in 81 s) and left no `Cluster` or PVC behind. The database was
+practically empty (`rows=0`), so this proves the procedure, not the 2h objective
+for production-sized data. Repeat it with
+`SMOKE_CNPG_RESTORE_JOB=1 make smoke COMPONENT=postgres-app` (see
+[restore.md](restore.md#trigger-a-verification-run-and-read-a-compact-report)).

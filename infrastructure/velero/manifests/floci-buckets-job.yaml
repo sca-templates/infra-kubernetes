@@ -3,10 +3,14 @@
 # on Vault/ESO being seeded before the Application can converge. The same Job
 # owns every local backup bucket, so the local backend is provisioned in one
 # place:
-#   - velero          Kubernetes resources (Velero)
-#   - cnpg-backups    CloudNativePG base backups + WAL archive
-#   - vault-snapshots Vault raft snapshots
-#   - loki            Loki chunks + ruler index
+#   - velero                Kubernetes resources (Velero)
+#   - cnpg-backups          CloudNativePG base backups + WAL archive
+#   - vault-snapshots       Vault raft snapshots
+#   - loki                  Loki chunks + ruler index
+#   - cnpg-objectlock-test  scratch bucket with Governance Object Lock (14d) and
+#                           non-current version expiration, used by the
+#                           postgres-app smoke to prove Barman objects cannot
+#                           be deleted by the pod role before retention ends
 #
 # dev/qa/prod use external S3 buckets created out of band. In those clusters the
 # Floci endpoint is unreachable; the Job probes it and exits successfully
@@ -67,7 +71,9 @@ spec:
             - name: AWS_ENDPOINT_URL
               value: http://floci.cloud.svc.cluster.local:4566
             - name: BUCKETS
-              value: velero cnpg-backups vault-snapshots loki
+              value: velero cnpg-backups vault-snapshots loki cnpg-objectlock-test
+            - name: OBJECT_LOCK_BUCKET
+              value: cnpg-objectlock-test
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -130,6 +136,22 @@ spec:
                 aws --endpoint-url "${AWS_ENDPOINT_URL}" s3api head-bucket --bucket "${bucket}"
                 echo "FLOCI_BUCKET_OK bucket=${bucket}"
               done
+              # Object Lock requires versioning on the bucket. Keep it on a
+              # scratch bucket only: Governance retention (14d) is shorter than
+              # Barman's 30d/90d external retention, so expiring WAL/base
+              # backups through the plugin's own retention policy stays
+              # unaffected, while non-current versions are swept by lifecycle.
+              aws --endpoint-url "${AWS_ENDPOINT_URL}" s3api put-bucket-versioning \
+                --bucket "${OBJECT_LOCK_BUCKET}" --versioning-configuration Status=Enabled
+              aws --endpoint-url "${AWS_ENDPOINT_URL}" s3api put-object-lock-configuration \
+                --bucket "${OBJECT_LOCK_BUCKET}" \
+                --object-lock-configuration 'ObjectLockEnabled=Enabled,Rule={DefaultRetention={Mode=GOVERNANCE,Days=14}}'
+              aws --endpoint-url "${AWS_ENDPOINT_URL}" s3api put-bucket-lifecycle-configuration \
+                --bucket "${OBJECT_LOCK_BUCKET}" \
+                --lifecycle-configuration '{"Rules":[{"ID":"expire-noncurrent-versions",
+                "Status":"Enabled","Filter":{"Prefix":""},
+                "NoncurrentVersionExpiration":{"NoncurrentDays":7}}]}'
+              echo "FLOCI_OBJECT_LOCK_OK bucket=${OBJECT_LOCK_BUCKET} mode=GOVERNANCE days=14"
       volumes:
         - name: tmp
           emptyDir: {}

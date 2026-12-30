@@ -428,9 +428,11 @@ Floci's EKS backing, not ArgoCD-managed).
   `.secrets/eks-admin.env`. The `Makefile` includes that file and exports the
   `AWS_*` variables, so `make bootstrap`, `make status` and `smoke-ci.sh`
   (including `--no-cluster`) can all authenticate through `aws eks get-token`.
-  The emulator state is ephemeral: after it is recreated outside a clean
-  `make eks-down`, remove the stale `.secrets/eks-admin.env` before
-  `make eks-up` so a fresh IAM key is minted. Vault init material
+  The emulator state is ephemeral: after a WSL/host restart or an unclean
+  teardown, `make eks-up` mints a fresh IAM key when the saved one is unknown to
+  the running emulator, and removes the leftover k3s node volume
+  (`floci-aws-eks-<cluster>`) before creating the cluster, so local PVC data
+  never carries over to a new cluster. Vault init material
   (`.secrets/init-keys.json`, `.secrets/root-token`) is per cluster:
   `make eks-down` and a cluster recreate archive it under `.secrets/archive/`,
   and `seed-vault.sh` also archives it when it finds an uninitialized Vault (a

@@ -188,7 +188,12 @@ ensure_iam_admin() {
     . "${EKS_ADMIN_FILE}"
     if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
       export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-      if aws_cli sts get-caller-identity >/dev/null 2>&1; then
+      # Ask IAM whether this exact key exists: Floci's STS answers for any key,
+      # even an invented one, while the cluster's token webhook rejects it. A
+      # restarted emulator has no IAM users, so a key saved earlier is stale.
+      if aws_cli iam list-access-keys --user-name "${IAM_USER}" \
+          --query 'AccessKeyMetadata[].AccessKeyId' --output text 2>/dev/null \
+          | tr '\t' '\n' | grep -Fx "${AWS_ACCESS_KEY_ID}" >/dev/null; then
         echo "  reusing saved admin access key for '${IAM_USER}'"
         return 0
       fi
@@ -425,6 +430,22 @@ diagnose_node_failure() {
   echo "  wrote eks-node-failure.* into ${DIAGNOSE_DIR}/" >&2
 }
 
+purge_node_state() {
+  # Floci keeps the k3s datadir in a named volume that outlives the emulator, so
+  # a host restart or a killed teardown leaves it behind and the next "new"
+  # cluster boots on the old etcd, PVCs and image layers: a Vault whose keys were
+  # just archived, or layers truncated by the unclean stop (`exec format error`).
+  # A cluster being created must start empty. No-op on a fresh CI runner.
+  local node="floci-aws-eks-${EKS_CLUSTER}"
+  docker volume inspect "${node}" >/dev/null 2>&1 || return 0
+  echo "── eks: removing leftover node state (volume ${node})"
+  docker rm -f -v "${node}" >/dev/null 2>&1 || true
+  docker volume rm "${node}" >/dev/null || {
+    echo "ERROR: could not remove volume '${node}'; the new cluster would boot on stale state" >&2
+    return 1
+  }
+}
+
 create_cluster() {
   # One `create-cluster` request, no client retries: Floci's create is not
   # idempotent while it provisions — the handler blocks on the k3s container and
@@ -433,6 +454,7 @@ create_cluster() {
   # dropped as stale), or the retry answers ResourceInUseException for the very
   # cluster it just registered (the original CI failure). The create verdict is
   # not a source of truth — converge on the cluster state instead.
+  purge_node_state
   echo "── eks: creating cluster '${EKS_CLUSTER}' (role ${EKS_ROLE_ARN})"
   local create_err k8s_version
   # Floci maps EKS --kubernetes-version to the k3s image; derive it from the

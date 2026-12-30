@@ -118,6 +118,9 @@ echo "── smoke(velero): scratch namespace ${SMOKE_NS} + ConfigMap marker"
 kubectl create namespace "$SMOKE_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$SMOKE_NS" create configmap smoke-marker \
   --from-literal=marker="$MARKER" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+# Same label the CNPG PVCs carry: Velero must leave this object out of the backup.
+kubectl -n "$SMOKE_NS" create configmap smoke-excluded --from-literal=marker="$MARKER" >/dev/null
+kubectl -n "$SMOKE_NS" label configmap smoke-excluded velero.io/exclude-from-backup=true >/dev/null
 
 echo "── smoke(velero): Backup ${BACKUP} of namespace ${SMOKE_NS} -> Completed"
 kubectl -n "$NAMESPACE" apply -f - <<EOF >/dev/null
@@ -171,4 +174,11 @@ while : ; do
   sleep "$POLL"
 done
 
-echo "[OK] smoke(velero): BSL Available, schedule present, backup ${BACKUP} Completed, restore ${RESTORE} Completed, marker recovered"
+echo "── smoke(velero): velero.io/exclude-from-backup=true object was not backed up"
+leaked="$(kubectl -n "$SMOKE_NS" get configmap smoke-excluded --ignore-not-found -o name)"
+[ -z "$leaked" ] || {
+  echo "FAIL: ${leaked} carries velero.io/exclude-from-backup=true but was restored" >&2
+  exit 1
+}
+
+echo "[OK] smoke(velero): BSL Available, schedule present, backup ${BACKUP} Completed, restore ${RESTORE} Completed, marker recovered, labelled object excluded"

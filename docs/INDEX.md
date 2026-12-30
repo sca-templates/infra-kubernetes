@@ -16,7 +16,7 @@ Reading order depends on who you are:
 | --- | --- |
 | New developer / junior | [README](../README.md) → `kubernetes-basics.md` → `workflow.md` → `glossary.md` |
 | Someone new to Kubernetes | `kubernetes-basics.md` (concepts used by this repo, with official links) |
-| Platform operator | `architecture.md` → `ci-cd.md` → `security.md` → `versioning.md` → `secrets.md` → `backups.md` → `observability-radar.md` |
+| Platform operator | `architecture.md` → `ci-cd.md` → `security.md` → `versioning.md` → `secrets.md` → `backups.md` → `restore.md` → `observability-radar.md` |
 | Onboarding a service | `onboarding-new-service.md` |
 | AI agent answering questions | `architecture.md` + `status.md` (both are indexes of truth) |
 | Anyone checking current state | `status.md` |
@@ -47,7 +47,8 @@ here.
 | [migration-inventory-phase-a.md](migration-inventory-phase-a.md) | Historical migration inventory: Keycloak/Zitadel (closed E4), Linkerd/CNI and Kafka/Strimzi; checklists stay separated from current status | [ADR-004](adr/adr-004-keycloak-to-zitadel.md), [ADR-005](adr/adr-005-kafka-to-nats-jetstream.md), [ADR-008](adr/adr-008-cni-native-mtls.md), [ADR-009](adr/adr-009-calico-wireguard-fallback.md) |
 | [adr/adr-004-keycloak-to-zitadel.md](adr/adr-004-keycloak-to-zitadel.md) | Locked decision and phased plan for the Zitadel migration; E1/E2 validated, E3 closed with no clients, and E4 retired Keycloak | `argocd/zitadel-<env>.yaml`, `infrastructure/zitadel/`, `infrastructure/postgres-app/manifests/zitadel-db-*.yaml`, [status.md](status.md) |
 | [zitadel-cutover.md](zitadel-cutover.md) | Historical E3 runbook: per-client migration sheet, dev/qa promotion, prod version-pin gate, validation, rollback and the E4 Keycloak retirement gate | [ADR-004](adr/adr-004-keycloak-to-zitadel.md), [migration-inventory-phase-a.md](migration-inventory-phase-a.md), [workflow.md](workflow.md#services-app-repo-as-source) |
-| [backups.md](backups.md) | Three backup layers (Velero, CNPG Barman/PITR, Vault Raft snapshots): schedules, retention, credentials, restore runbooks, troubleshooting | `envs/*/velero.yaml`, `infrastructure/postgres-app/manifests/`, `infrastructure/vault/backup/manifests/`, `argocd/vault-backup-*.yaml`, `bootstrap/smoke-*.sh` |
+| [backups.md](backups.md) | Three backup layers (Velero, CNPG Barman/PITR, Vault Raft snapshots): schedules, RPO, retention, credentials, Object Lock and IRSA contract, troubleshooting | `envs/*/velero.yaml`, `infrastructure/postgres-app/manifests/`, `infrastructure/vault/backup/manifests/`, `argocd/vault-backup-*.yaml`, `bootstrap/smoke-*.sh` |
+| [restore.md](restore.md) | PostgreSQL restore and RTO runbook: monthly verification CronJob, filtered compact report, radar rules, disaster recovery procedure, Object Lock verification | `infrastructure/postgres-app/manifests/restore-verification-*.yaml`, `infrastructure/kube-prometheus-stack/manifests/radar-rules.yaml`, `bootstrap/smoke-postgres-app.sh` |
 | [labels.md](labels.md) | Label model: structural grouping lives in board fields (`Domain`/`Wave`/`Status`), labels stay flat and cross-cutting; the only labels that exist | Kubernetes Planning board; `.github/ISSUE_TEMPLATE/*.yml` |
 | [observability-radar.md](observability-radar.md) | Metrics pipeline, component monitors, radar alerts and Grafana trace/log correlation (Phase 14 M1/M2, #29) | roadmap in `roadmap.md` |
 | [onboarding-new-service.md](onboarding-new-service.md) | Step-by-step to add a new microservice (app-repo-as-source): dev/qa promote by ArgoCD syncs, prod by a version-tag pin bump | `charts/service-template`, `argocd/services-<env>.yaml` |
