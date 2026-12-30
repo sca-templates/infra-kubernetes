@@ -1,5 +1,12 @@
 # Changelog
 
+## [8.2.0](https://github.com/sca-templates/infra-kubernetes/compare/v8.1.0...v8.2.0) (2026-12-30)
+
+
+### Features
+
+* **db:** add monthly restore verification and backup hardening ([#146](https://github.com/sca-templates/infra-kubernetes/issues/146)) ([622551f](https://github.com/sca-templates/infra-kubernetes/commit/622551f69740b6d428b17403dd7c936f3485502c))
+
 ## [8.1.0](https://github.com/sca-templates/infra-kubernetes/compare/v8.0.0...v8.1.0) (2026-12-28)
 
 
