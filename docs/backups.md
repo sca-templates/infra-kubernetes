@@ -49,9 +49,9 @@ prefixes.
 All eight `Cluster`s set `archive_timeout: "5min"` outside `local` (which keeps
 `60s` so the PITR smoke does not wait for a full WAL segment), bounding WAL
 archival lag to the 5-minute RPO. Every `Cluster` sets
-`pvcTemplate.metadata.labels["velero.io/exclude-from-backup"]: "true"`, and
-`Schedule/velero-critical-namespaces` carries the matching
-`excludedLabels: {"velero.io/exclude-from-backup": "true"}`. Velero therefore
+`inheritedMetadata.labels["velero.io/exclude-from-backup"]: "true"`, which CNPG
+propagates to its PVCs and the other objects it generates. Velero skips that
+label natively, so the `Schedule` needs no matching field. Velero therefore
 backs up Kubernetes objects (and non-CNPG volumes where a CSI driver exists)
 without taking crash-consistent snapshots of PostgreSQL data volumes; CNPG
 Barman Cloud remains the authoritative datastore backup.
@@ -379,8 +379,8 @@ real run.
 before the same procedures can be exercised there.
 
 The #123/#124 hardening adds static/smoke assertions for `archive_timeout`
-(`5min` outside `local`), the Velero PVC exclusion label and schedule
-`excludedLabels`, the `cnpg-objectlock-test` Governance retention/lifecycle
+(`5min` outside `local`), the Velero exclusion label on the live PVCs and its
+effect on a real backup, the `cnpg-objectlock-test` Governance retention/lifecycle
 round-trip, and the dormant monthly restore verification wiring in
 `db-restore-test`. The live measured RTO for the monthly Job is recorded in
 issue #124 after its first opt-in execution

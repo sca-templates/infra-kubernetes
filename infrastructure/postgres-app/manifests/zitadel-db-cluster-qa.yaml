@@ -14,6 +14,12 @@ metadata:
     # After the ObjectStore (wave 20) that holds the backup configuration.
     argocd.argoproj.io/sync-wave: "30"
 spec:
+  inheritedMetadata:
+    labels:
+      # Inherited by the PVCs (CNPG's pvcTemplate is a bare PVC spec, without
+      # metadata). Barman Cloud backups/PITR own PostgreSQL data, so Velero skips
+      # the volumes and the objects the operator regenerates from this Cluster.
+      velero.io/exclude-from-backup: "true"
   instances: 3
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie
   plugins:
@@ -43,12 +49,6 @@ spec:
       pgaudit.log: "ddl, role"
   storage:
     size: 5Gi
-    pvcTemplate:
-      metadata:
-        labels:
-          # Barman Cloud plugin backups/PITR own PostgreSQL data; exclude these
-          # PVCs from Velero's scheduled volume snapshots.
-          velero.io/exclude-from-backup: "true"
   resources:
     requests:
       cpu: "1"

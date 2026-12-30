@@ -239,8 +239,8 @@ mTLS.
 **PostgreSQL hardening · backup and restore (#123, #124).** All eight CNPG
 `Cluster`s bound WAL archive lag to `archive_timeout: "5min"` outside `local`
 (`60s` on `local` for the PITR smoke) and label their PVCs
-`velero.io/exclude-from-backup: "true"`, matched by the Velero schedule's
-`excludedLabels`. `local` provisions a `cnpg-objectlock-test` scratch bucket
+`velero.io/exclude-from-backup: "true"` (via `inheritedMetadata`), which Velero
+skips natively. `local` provisions a `cnpg-objectlock-test` scratch bucket
 with versioning, Governance Object Lock (14d) and non-current version lifecycle
 expiration, validated by the smoke. A dormant monthly
 `CronJob/postgres-restore-verify` (`0 4 1 * *`) in `db-restore-test` restores

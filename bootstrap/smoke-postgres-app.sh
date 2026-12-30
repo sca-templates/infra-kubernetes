@@ -676,8 +676,9 @@ verify_backup_hardening() {
       echo "FAIL: ${cluster} archive_timeout=${actual_timeout:-<none>}, expected ${expected_timeout}" >&2
       exit 1
     }
-    excluded="$(kubectl -n "$NAMESPACE" get cluster "$cluster" \
-      -o jsonpath='{.spec.storage.pvcTemplate.metadata.labels.velero\.io/exclude-from-backup}' 2>/dev/null || true)"
+    # Read the live PVCs, not the Cluster spec: every one must carry the label.
+    excluded="$(kubectl -n "$NAMESPACE" get pvc -l "cnpg.io/cluster=${cluster}" \
+      -o jsonpath='{range .items[*]}{.metadata.labels.velero\.io/exclude-from-backup}{"\n"}{end}' | sort -u)"
     [ "$excluded" = "true" ] || {
       echo "FAIL: ${cluster} PVCs do not carry velero.io/exclude-from-backup=true" >&2
       exit 1

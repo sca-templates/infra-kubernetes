@@ -268,13 +268,11 @@ items:
                 "kind": "Cluster",
                 "metadata": {"name": CLUSTER, "namespace": NS},
                 "spec": {
+                    "inheritedMetadata": {"labels": {"velero.io/exclude-from-backup": "true"}},
                     "instances": 1,
                     "imageName": "ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie",
                     "storage": {
                         "size": os.environ["RESTORE_STORAGE_SIZE"],
-                        "pvcTemplate": {
-                            "metadata": {"labels": {"velero.io/exclude-from-backup": "true"}}
-                        },
                     },
                     "resources": {
                         "requests": {"cpu": "10m", "memory": "64Mi"},
@@ -398,6 +396,8 @@ items:
         mkdir -p "${TMPDIR}"
         deadline=$(( $(date +%s) + RESTORE_TIMEOUT_SECONDS ))
         while [ ! -f /work/cluster-ready ]; do
+          # The orchestrator already recorded a failure: do not hold the Job open.
+          [ ! -f /work/verify-result ] || exit 1
           if [ "$(date +%s)" -ge "$deadline" ]; then
             echo "RESTORE_VERIFY_RESULT=fail: cluster-ready timeout" > /work/verify-result
             exit 1
@@ -621,6 +621,9 @@ items:
                 - name: ca
                   secret:
                     secretName: postgres-app-restore-verify-ca
+                    # Created by CNPG only after the orchestrator creates the
+                    # Cluster; the kubelet projects it into the running pod.
+                    optional: true
                     defaultMode: 0444
                     items:
                       - key: ca.crt
