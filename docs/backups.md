@@ -41,8 +41,8 @@ Cloud binaries and `standard` also carries `pgaudit` and `pgvector`, so the
 deprecated `system` flavor is gone before the CNPG 1.32 operator upgrade.
 
 External buckets must exist before the first scheduled backup. Create them out
-of band and grant the credentials write, list, and delete permissions on their
-prefixes.
+of band. For the CNPG bucket, follow [EKS Pod Identity](#eks-pod-identity); for
+the others, grant the credentials write, list and delete permissions.
 
 ### RPO and Velero exclusion
 
@@ -63,30 +63,78 @@ Governance Object Lock for 14 days and `NoncurrentVersionExpiration` (7 days) â€
 as a scratch bucket validated by `make smoke COMPONENT=postgres-app`. Governance
 retention is shorter than the 7/30/90-day Barman retention so plugin-managed
 expiration still works; `dev`/`qa`/`prod` provision Object Lock and KMS on their
-external buckets in Terraform (with `s3:BypassGovernanceRetention` denied to the
-CNPG pod role). See [restore.md](restore.md#object-lock-verification).
+external buckets in Terraform, and the CNPG role cannot bypass it (see
+[EKS Pod Identity](#eks-pod-identity)). See [restore.md](restore.md#object-lock-verification).
 
-### IRSA / Pod Identity contract (Terraform follow-up)
+### EKS Pod Identity
 
-`ObjectStore`s currently authenticate with `secret/cnpg/<env>` projected by ESO.
-IRSA/Pod Identity needs an OIDC provider, IAM role and trust policy that do not
-exist in this repository; they belong to the Terraform IaC phase. Once Terraform
-provisions the role, switch each `ObjectStore` to
-`spec.configuration.s3Credentials.inheritFromIAMRole: true` (dropping the
-`accessKeyId`/`secretAccessKey` fields), annotate the CNPG `Cluster` service
-account via `spec.serviceAccountTemplate.metadata.annotations["eks.amazonaws.com/role-arn"]`,
-and keep `region` from the projected Secret or `endpointURL`'s region. `local`
-(Floci EKS) has no real OIDC issuer, so it keeps static credentials.
+`dev`, `qa` and `prod` have no S3 keys for PostgreSQL. Their `ObjectStore`s set
+`s3Credentials.inheritFromIAMRole: true` and the pods get temporary credentials
+from [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html).
+Pod Identity links a role to a service account from the AWS side, so no account
+number or role ARN is stored in this repository. `local` keeps the dummy
+`test`/`test` pair because Floci has no Pod Identity agent.
+
+| Namespace / service account | Role policy | Used by |
+| --- | --- | --- |
+| `data/postgres-app` | `backup-writer-policy.json` | base backups and WAL |
+| `data/zitadel-db` | `backup-writer-policy.json` | base backups and WAL |
+| `db-restore-test/postgres-app-restore-verify` | `restore-reader-policy.json` | monthly restore verification |
+
+The policies and the trust policy are in
+[`infrastructure/postgres-app/iam/`](../infrastructure/postgres-app/iam/).
+Terraform replaces the placeholders `BACKUP_BUCKET`, `KMS_KEY_ARN` and
+`AWS_ACCOUNT_ID`. The writer role can add backups and expire old ones, but it is
+explicitly denied everything that destroys a protected version:
+`s3:BypassGovernanceRetention`, `s3:DeleteObjectVersion`, changes to retention
+and changes to the bucket's versioning, lifecycle, lock or policy.
+
+**Do this before syncing `postgres-app-<env>`.** Without the association,
+archiving stops, WAL piles up on the volume and `PostgresWalArchiveFailing`
+fires:
+
+1. Create the bucket with versioning, Object Lock (Governance), SSE-KMS and a
+   lifecycle rule for non-current versions.
+2. Install the `eks-pod-identity-agent` add-on.
+3. Create both roles and one association per row of the table:
+
+   ```bash
+   aws eks create-pod-identity-association --cluster-name <cluster> \
+     --namespace data --service-account postgres-app --role-arn <writer-role-arn>
+   ```
+
+4. Sync. Pods that were already running need a restart, because the credentials
+   are injected when the pod is created.
+5. Remove the old static keys: delete `secret/cnpg/<env>` from Vault and disable
+   the access key in IAM.
+
+The region also comes from Pod Identity (`AWS_REGION`): with
+`inheritFromIAMRole`, Barman ignores any `region` in the `ObjectStore`, so the
+bucket must be in the cluster's region.
+
+`bootstrap/test-backup-iam.sh` tests the policies in CI against a Floci that
+enforces IAM, with the real Barman binaries. **Nothing here has run on real AWS
+yet.** The test cannot cover three things: the Pod Identity agent itself, KMS,
+and two S3 calls that Floci 2.3.0 does not authorize correctly (deleting one
+object by version, and `PutObjectRetention`). On the first real environment,
+check a base backup, WAL archiving and one run of the restore Job, and confirm
+that this is rejected with the writer role:
+
+```bash
+aws s3api delete-object --bucket <bucket> --key <key> \
+  --version-id <version> --bypass-governance-retention
+```
 
 ## Credentials
 
-All object-store credentials live in Vault and are projected by ESO; no
-credential is stored in git.
+Static object-store credentials live in Vault and are projected by ESO; no
+credential is stored in git. PostgreSQL outside `local` has none: it uses
+[EKS Pod Identity](#eks-pod-identity).
 
 | Vault path | Projected Secret | Consumer |
 | --- | --- | --- |
 | `secret/velero/credentials` | `velero-credentials` | Velero |
-| `secret/cnpg/<env>` | `cnpg-backup-credentials` | both CNPG `ObjectStore`s |
+| `secret/cnpg/local` | `cnpg-backup-credentials` | both CNPG `ObjectStore`s, `local` only |
 | `secret/vault-snapshot/<env>` | `vault-snapshot-credentials` | Vault snapshot CronJob |
 
 `bootstrap/seed-vault.sh` seeds the `local` dummy values. On `dev`/`qa`/`prod`,
@@ -111,7 +159,7 @@ Cron expressions are evaluated by the Kubernetes controller in its timezone
 ```bash
 kubectl -n velero get backupstoragelocation,schedule,backup
 kubectl -n data get cluster,backup,scheduledbackup,objectstore
-kubectl -n db-restore-test get cronjob,job,objectstore,externalsecret
+kubectl -n db-restore-test get cronjob,job,objectstore
 kubectl -n vault get cronjob,job
 kubectl -n vault get externalsecret vault-snapshot-credentials
 ```
@@ -349,6 +397,7 @@ markers. Set `SMOKE_KEEP_VAULT_JOB=1` to keep the Job for inspection.
 | Velero `BackupStorageLocation` unavailable | Wrong bucket/credentials/endpoint | `kubectl -n velero describe backupstoragelocation default`; confirm the bucket exists |
 | Velero `Backup` `PartiallyFailed` | A resource could not be backed up | `kubectl -n velero describe backup <name>`; inspect `status.errors` |
 | CNPG `ContinuousArchiving=False` | Missing `ObjectStore`, bucket/credentials, plugin sidecar or unreachable endpoint | `kubectl -n data describe cluster <name> objectstore <barmanObjectName>`; check the CNPG pod and plugin sidecar logs |
+| CNPG archiving fails with `AccessDenied` or no credentials (not `local`) | Pod Identity association missing, or created after the pod started | `aws eks list-pod-identity-associations --cluster-name <cluster> --namespace data`; restart the instance after fixing it |
 | CNPG `Backup` `failed` | Barman or object-store error | `kubectl -n data describe backup <name>`; check `status.error` |
 | `NoSuchBucket` after a Floci restart | Local buckets were lost; the Velero `PreSync` Job already ran | re-sync `velero-local` so the `floci-buckets` Job recreates `velero`, `cnpg-backups`, `vault-snapshots` and `cnpg-objectlock-test` |
 | `PostgresRestoreJobFailed` / `PostgresRestoreOverdue` / `PostgresRestoreRtoExceeded` | Monthly verification Job failed, did not schedule, or exceeded 2h | follow [restore.md](restore.md#monthly-restore-verification-job) |
@@ -375,8 +424,8 @@ was recreated and the same template re-ran to `Completed` (639 items). The
 `Schedule` retains that failed reference as `status.lastBackup` until its next
 real run.
 
-`dev`/`qa`/`prod` still require their own external buckets and credentials
-before the same procedures can be exercised there.
+`dev`/`qa`/`prod` still require their own external buckets, IAM roles and
+credentials before the same procedures can be exercised there.
 
 The #123/#124 hardening adds static/smoke assertions for `archive_timeout`
 (`5min` outside `local`), the Velero exclusion label on the live PVCs and its
@@ -384,7 +433,8 @@ effect on a real backup, the `cnpg-objectlock-test` Governance retention/lifecyc
 round-trip, and the dormant monthly restore verification wiring in
 `db-restore-test`. The first live run of the monthly Job, on `local` on
 2026-12-30, restored `postgres-app` with `result=ok` and an RTO of **84 s**
-(`Cluster` Ready in 81 s) and left no `Cluster` or PVC behind. The database was
+(`Cluster` Ready in 81 s) and left no `Cluster` or PVC behind; a second run on
+the same day took **69 s**. The database was
 practically empty (`rows=0`), so this proves the procedure, not the 2h objective
 for production-sized data. Repeat it with
 `SMOKE_CNPG_RESTORE_JOB=1 make smoke COMPONENT=postgres-app` (see

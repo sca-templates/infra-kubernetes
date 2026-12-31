@@ -94,8 +94,22 @@ do **not** delete the source `Cluster` or its object-store prefix.
 
 2. **Bootstrap a new `Cluster`** in `data` (or in an isolated scratch namespace
    with a same-namespace `ObjectStore` and the credentials from
-   `secret/postgres-app/<env>` and `secret/cnpg/<env>`). Set `database`/`owner`
-   to `app`/`app` for `postgres-app` and `zitadel`/`zitadel` for `zitadel-db`.
+   `secret/postgres-app/<env>`). Set `database`/`owner` to `app`/`app` for
+   `postgres-app` and `zitadel`/`zitadel` for `zitadel-db`.
+
+   Outside `local`, **first create a Pod Identity association for the new
+   cluster**. CNPG names the service account after the `Cluster`, so
+   `postgres-app-recovery` does not inherit the access of `postgres-app` and
+   cannot read the backups without its own:
+
+   ```bash
+   aws eks create-pod-identity-association --cluster-name <cluster> \
+     --namespace data --service-account postgres-app-recovery \
+     --role-arn <restore-reader-role-arn>
+   ```
+
+   Use the writer role instead if the recovered cluster will stay in service,
+   because it must then archive its own WAL.
 
    ```bash
    kubectl -n data apply -f - <<EOF
@@ -152,11 +166,13 @@ short AWS CLI Job that puts an object, asserts `GetObjectRetention` reports
 and removes its scratch object with `--bypass-governance-retention`.
 
 On `dev`/`qa`/`prod`, Object Lock and KMS encryption are provisioned by
-Terraform together with the bucket and IAM role; the `s3:BypassGovernanceRetention`
-permission must be denied to the CNPG pod role so a compromised workload cannot
-expire backups early.
+Terraform together with the bucket and IAM roles. The policies in
+`infrastructure/postgres-app/iam/` deny `s3:BypassGovernanceRetention` to the
+CNPG role, so a compromised workload cannot destroy protected backups. They are
+tested on an emulator, not yet on real AWS (see
+[backups.md](backups.md#eks-pod-identity)).
 
 ## Related
 
-- [backups.md](backups.md) — schedules, credentials, retention, IA/IRSA contract
+- [backups.md](backups.md) — schedules, credentials, retention, EKS Pod Identity
 - [observability-radar.md](observability-radar.md) — radar alert contract

@@ -16,6 +16,35 @@ route:
       group_wait: 0s
       group_interval: 1m
       repeat_interval: 1h
+    - receiver: radar-webhook
+      matchers:
+        - component="postgres"
+      group_by:
+        - cluster
+        - topic
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+
+inhibit_rules:
+  # A critical silences the warning about the same thing...
+  - source_matchers:
+      - component="postgres"
+      - severity="critical"
+    target_matchers:
+      - component="postgres"
+      - severity="warning"
+    equal:
+      - cluster
+      - topic
+  # ...and a missing primary explains every other warning of its cluster.
+  - source_matchers:
+      - alertname="PostgresPrimaryMissing"
+    target_matchers:
+      - component="postgres"
+      - severity="warning"
+    equal:
+      - cluster
 
 receivers:
   - name: noop

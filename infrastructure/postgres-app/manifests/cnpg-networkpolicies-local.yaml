@@ -63,12 +63,8 @@ items:
               port: 9187
         - from:
             - podSelector:
-                matchExpressions:
-                  - key: cnpg.io/cluster
-                    operator: In
-                    values:
-                      - postgres-app-pooler
-                      - zitadel-db-pooler
+                matchLabels:
+                  cnpg.io/podRole: pooler
           ports:
             - protocol: TCP
               port: 5432
@@ -133,13 +129,10 @@ items:
       annotations:
         argocd.argoproj.io/sync-wave: "0"
     spec:
+      # CNPG labels pooler pods with the *cluster* name plus this role.
       podSelector:
-        matchExpressions:
-          - key: cnpg.io/cluster
-            operator: In
-            values:
-              - postgres-app-pooler
-              - zitadel-db-pooler
+        matchLabels:
+          cnpg.io/podRole: pooler
       policyTypes:
         - Ingress
       ingress:
@@ -155,6 +148,13 @@ items:
           ports:
             - protocol: TCP
               port: 5432
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: observability
+          ports:
+            - protocol: TCP
+              port: 9127
   - apiVersion: networking.k8s.io/v1
     kind: NetworkPolicy
     metadata:
@@ -163,16 +163,34 @@ items:
       annotations:
         argocd.argoproj.io/sync-wave: "0"
     spec:
+      # CNPG labels pooler pods with the *cluster* name plus this role.
       podSelector:
-        matchExpressions:
-          - key: cnpg.io/cluster
-            operator: In
-            values:
-              - postgres-app-pooler
-              - zitadel-db-pooler
+        matchLabels:
+          cnpg.io/podRole: pooler
       policyTypes:
         - Egress
       egress:
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+          ports:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+        # Kubernetes API: the pooler's instance manager watches its Pooler.
+        - to:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+          ports:
+            - protocol: TCP
+              port: 443
+            - protocol: TCP
+              port: 6443
         - to:
             - podSelector:
                 matchExpressions:

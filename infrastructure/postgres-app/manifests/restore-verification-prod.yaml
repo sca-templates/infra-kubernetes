@@ -131,6 +131,13 @@ items:
           ports:
             - protocol: TCP
               port: 443
+        # EKS Pod Identity agent (link-local, on the node): AWS credentials.
+        - to:
+            - ipBlock:
+                cidr: 169.254.170.23/32
+          ports:
+            - protocol: TCP
+              port: 80
         - to:
             - podSelector: {}
           ports:
@@ -162,36 +169,6 @@ items:
           remoteRef:
             key: secret/postgres-app/prod
             property: password
-  - apiVersion: external-secrets.io/v1
-    kind: ExternalSecret
-    metadata:
-      name: cnpg-backup-credentials
-      namespace: db-restore-test
-      annotations:
-        argocd.argoproj.io/sync-wave: "10"
-    spec:
-      refreshInterval: 5m
-      secretStoreRef:
-        name: vault
-        kind: ClusterSecretStore
-      target:
-        name: cnpg-backup-credentials
-        creationPolicy: Owner
-        template:
-          type: Opaque
-      data:
-        - secretKey: ACCESS_KEY_ID
-          remoteRef:
-            key: secret/cnpg/prod
-            property: access_key
-        - secretKey: ACCESS_SECRET_KEY
-          remoteRef:
-            key: secret/cnpg/prod
-            property: secret_key
-        - secretKey: AWS_REGION
-          remoteRef:
-            key: secret/cnpg/prod
-            property: region
   - apiVersion: v1
     kind: ConfigMap
     metadata:
@@ -452,16 +429,10 @@ items:
       retentionPolicy: "90d"
       configuration:
         destinationPath: s3://sca-prod-cnpg/postgres-app
+        # EKS Pod Identity: the association between this ServiceAccount and the IAM
+        # role lives in AWS (docs/backups.md), so no key or account id is in git.
         s3Credentials:
-          accessKeyId:
-            name: cnpg-backup-credentials
-            key: ACCESS_KEY_ID
-          secretAccessKey:
-            name: cnpg-backup-credentials
-            key: ACCESS_SECRET_KEY
-          region:
-            name: cnpg-backup-credentials
-            key: AWS_REGION
+          inheritFromIAMRole: true
         wal:
           compression: gzip
           maxParallel: 2

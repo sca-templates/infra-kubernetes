@@ -41,6 +41,7 @@ graph LR
 | `envoy-gateway-metrics` | `envoy-gateway-system` | `Service/envoy-gateway` (`control-plane: envoy-gateway`) | `metrics` (19001) | `observability/envoy-gateway-metrics` |
 | `cloudnative-pg` (chart `PodMonitor`) | `cloudnative-pg` | CNPG operator (`monitoring.podMonitorEnabled: true`) | `metrics` | `cloudnative-pg/cnpg-cloudnative-pg` |
 | `cnpg-instances` | `data` | `cnpg.io/cluster In [postgres-app, zitadel-db]`, `cnpg.io/podRole: instance` | `metrics` (9187); relabels `cluster` | `observability/cnpg-instances` |
+| `cnpg-pooler` | `data` | `cnpg.io/podRole: pooler` | `metrics` (9127); relabels `cluster` | `observability/cnpg-pooler` |
 | `redis-operator-metrics` | `data` | `name: redis-operator` | `metrics` (8080) | `observability/redis-operator-metrics` |
 | `redis-exporter-metrics` | `data` | `app: redis`, `app.kubernetes.io/component: metrics`, `redis_setup_type: replication`, `role: replication` | `redis-exporter` (9121) | `observability/redis-exporter-metrics` |
 
@@ -101,6 +102,51 @@ the webhook URL in the projected `alertmanager-sca` Secret `alertmanager.yaml`
 (see the [deviations log](architecture.md#deviations-log)). `dev`/`qa`/`prod`
 provision their external receiver URL out of band in Vault; `SEED_ROTATE=1`
 must never be used against those paths.
+
+## PostgreSQL alerts
+
+Unlike the radar, these alerts ask for action: `critical` means data or service
+at risk now, `warning` means it will be if nobody looks. Each one links to its
+section in the [runbook](runbooks/postgres.md).
+
+| Topic | Warning | Critical |
+| --- | --- | --- |
+| Primary | — | none reported for 2 min |
+| Disk (data and WAL) | 70% | 85% |
+| WAL archiving | last attempt failed | nothing archived for 15 min with WAL waiting |
+| Base backup | over 36 h old, or the last one failed | over 72 h old, or none in the first 26 h |
+| Replication (`qa`/`prod`) | 30 s behind, or not streaming | 5 min behind |
+| Connections | 70% of `max_connections` | 90% |
+| Transactions | active 15 min, or idle 5 min | — |
+| Transaction ID age | 1,000 million | 1,500 million |
+| Audit (Loki) | DDL or GRANT by an unexpected user | role created outside Vault and the operator |
+
+The metric rules are in `PrometheusRule/sca-postgres`. The audit rules are in
+[`loki-rules.yaml`](../infrastructure/loki/manifests/loki-rules.yaml), evaluated
+by the Loki ruler over the `pgaudit` lines that Alloy ships, and sent to the same
+Alertmanager.
+
+Alertmanager routes `component="postgres"` to `radar-webhook`, grouped by cluster
+and topic, repeated every 4 h. A critical silences the warnings of its own
+topic, and a missing primary silences the rest of that cluster.
+
+**Existing environments do not get this route by themselves.** The Alertmanager
+config lives in Vault and `bootstrap/seed-vault.sh` never overwrites it. Copy the
+new route and inhibit rules from
+[`alertmanager.config.example.yaml`](../infrastructure/kube-prometheus-stack/alertmanager.config.example.yaml)
+into `secret/platform/alertmanager` by hand; until then the alerts are visible
+in Prometheus but reach nobody.
+
+`bootstrap/test-alert-rules.sh` runs in CI: every metric alert has a case that
+makes it fire, and the audit rules run on a real Loki. The smoke also checks on
+the cluster that the metrics the rules use exist, and creates a role by hand to
+follow one alert from the database to the webhook. The disk alerts have only
+been unit-tested, because `local` does not expose volume metrics.
+
+Grafana provisions two dashboards from ConfigMaps: the official
+**CloudNativePG** one (vendored, do not edit) and **PostgreSQL operations**, with
+connections, WAL, backup age, pooler, slow queries (over 500 ms, never with bind
+values) and the audit trail.
 
 ## Grafana correlation
 

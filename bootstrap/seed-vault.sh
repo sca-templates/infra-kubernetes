@@ -353,7 +353,8 @@ if [ "$ENV" = "local" ]; then
     access_key=test secret_key=test >/dev/null
   echo "  (seeded) secret/loki/${ENV}"
 else
-  echo "  (expected) secret/cnpg/${ENV}, secret/vault-snapshot/${ENV} and secret/loki/${ENV} are provisioned out of band"
+  # CNPG backups have no secret here: they use EKS Pod Identity (docs/backups.md).
+  echo "  (expected) secret/vault-snapshot/${ENV} and secret/loki/${ENV} are provisioned out of band"
 fi
 
 # Alertmanager routing config: local/CI seeds the example (whose radar-webhook

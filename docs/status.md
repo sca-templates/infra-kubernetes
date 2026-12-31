@@ -246,10 +246,27 @@ expiration, validated by the smoke. A dormant monthly
 `CronJob/postgres-restore-verify` (`0 4 1 * *`) in `db-restore-test` restores
 `postgres-app` into a temporary `Cluster`, checks `SELECT 1`/row counts,
 records the RTO on the `Job` and always cleans up; radar rules flag failure,
-overdue runs and RTO > 2h. See [restore.md](restore.md). IRSA/Pod Identity and
-external bucket Object Lock/KMS are Terraform IaC follow-ups; the first
+overdue runs and RTO > 2h. See [restore.md](restore.md). External
+bucket Object Lock/KMS and the IAM roles are created by Terraform; the first
 live run on `local` (2026-12-30) measured an RTO of 84 s on a practically empty
 database (see [backups.md](backups.md#validation-status)).
+
+**PostgreSQL pooler, observability and backup IAM (#125, #126, #148).** These
+close epic #118.
+
+- `Pooler/postgres-app-pooler-rw` (PgBouncer, transaction mode) runs in all four
+  environments. No service uses it by default; moving one is a host change
+  ([onboarding](onboarding-new-service.md#33-connect-through-the-pooler-opt-in)).
+- 20 metric alerts and 2 audit alerts, two Grafana dashboards and a
+  [runbook](runbooks/postgres.md) per alert
+  ([observability-radar.md](observability-radar.md#postgresql-alerts)).
+- `dev`/`qa`/`prod` back up with EKS Pod Identity instead of static keys, and the
+  policies forbid destroying protected backups
+  ([backups.md](backups.md#eks-pod-identity)).
+
+Not verified yet, because no such environment exists: Pod Identity, KMS and
+Object Lock on real AWS; a real service with its K6 load test through the
+pooler; and the disk alerts on a real volume.
 
 ## Known accepted limitations
 
@@ -302,7 +319,7 @@ database (see [backups.md](backups.md#validation-status)).
 | Component | Namespace | Status | Notes |
 | --- | --- | --- | --- |
 | velero | velero | deployed (schedule + restore live-validated 2026-11-14) | Scheduled Kubernetes-object backup configs in all four envs; `local` uses Floci S3, external environments use their own bucket. The `floci-buckets` Job creates the local buckets. The schedule template re-ran to `Completed` (639 items; `velero-critical-namespaces-manual-20261114154830`) after the Floci bucket was recreated, and `bootstrap/smoke-velero.sh` performs a backup → delete namespace → restore round-trip. |
-| CNPG backups + PITR | data | deployed (live restore validated 2026-11-14) | Both `Cluster`s (`postgres-app`, `zitadel-db`) are configured to write Barman base backups + WAL to object storage; daily `ScheduledBackup`s; credentials via `secret/cnpg/<env>`. `bootstrap/smoke-postgres-app.sh` exercises PITR on `postgres-app` and latest-backup restore on `zitadel-db`. |
+| CNPG backups + PITR | data | deployed (live restore validated 2026-11-14) | Both `Cluster`s (`postgres-app`, `zitadel-db`) are configured to write Barman base backups + WAL to object storage; daily `ScheduledBackup`s; credentials via `secret/cnpg/local` on `local` and EKS Pod Identity elsewhere (not yet run on real AWS). `bootstrap/smoke-postgres-app.sh` exercises PITR on `postgres-app` and latest-backup restore on `zitadel-db`. |
 | Vault Raft snapshots | vault | deployed (restore drill validated 2026-11-14) | `CronJob/vault-raft-snapshot` is configured to save/validate/upload a Raft snapshot and apply retention; credentials via `secret/vault-snapshot/<env>`. `bootstrap/smoke-vault.sh` triggers a real Job and asserts `VAULT_SNAPSHOT_OK` + `VAULT_SNAPSHOT_UPLOADED`; the manual Raft restore drill recovered a canary KV. |
 
 The backup operations, schedules, retention values, and restore runbooks live in

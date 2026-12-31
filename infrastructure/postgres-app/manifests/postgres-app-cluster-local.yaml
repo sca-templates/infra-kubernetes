@@ -19,6 +19,14 @@ spec:
       velero.io/exclude-from-backup: "true"
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie
+  certificates:
+    # The pooler presents this cluster's server certificate, so its Service
+    # names must be in it for `sslmode=verify-full` to work through the pooler.
+    serverAltDNSNames:
+      - postgres-app-pooler-rw
+      - postgres-app-pooler-rw.data
+      - postgres-app-pooler-rw.data.svc
+      - postgres-app-pooler-rw.data.svc.cluster.local
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       enabled: true
@@ -46,6 +54,9 @@ spec:
         - CREATE EXTENSION IF NOT EXISTS pgaudit;
   postgresql:
     parameters:
+      # Connection budget: PgBouncer may hold up to 60 of these (see
+      # pooler-postgres-app-*.yaml); the rest is for direct connections.
+      max_connections: "100"
       # Logical decoding is the CDC foundation for downstream consumers.
       wal_level: logical
       # CNPG auto-manages shared_preload_libraries for pg_stat_statements as
@@ -53,6 +64,9 @@ spec:
       # library directly is rejected as a fixed parameter.
       pg_stat_statements.track: all
       pgaudit.log: "ddl, role"
+      # Slow statements reach Loki; bind values never do (they can hold PII).
+      log_min_duration_statement: "500ms"
+      log_parameter_max_length: "0"
       # Bound the WAL archive lag; the backup smoke waits for the WAL segment
       # that contains its marker to reach object storage before running PITR.
       archive_timeout: "60s"

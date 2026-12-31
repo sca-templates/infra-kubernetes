@@ -46,6 +46,10 @@ is a plain wrapper.
 
 ### Scope semantics
 
+- `validate.yml` also has a local `PostgreSQL alert and backup IAM contracts` job.
+  It runs `bootstrap/test-alert-rules.sh` (alert rules, Alertmanager routing and
+  Loki audit rules) and `bootstrap/test-backup-iam.sh` (backup IAM policies on an
+  isolated Floci). Both need only Docker and take under a minute each.
 - `validate.yml` runs the same checks locally via `make validate-static`
   (`bootstrap/sca.sh` installs the pinned CLI; no cluster required).
 - `security.yml` guards run against the whole tree on every PR; the checkov

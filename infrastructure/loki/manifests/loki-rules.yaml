@@ -1,0 +1,72 @@
+# LogQL alerts on the pgaudit trail of the CNPG clusters (#126). The chart's rules
+# sidecar loads every ConfigMap labelled `loki_rule`; `fake` is Loki's tenant id
+# when auth is disabled.
+#
+# The CNPG instance manager reconciles roles as `postgres` and names itself
+# `cnpg-instance-manager`, so that pair is expected. A superuser can forge the
+# application name: this detects mistakes and opportunistic misuse, it is not
+# tamper-proof. LogQL label filters do not anchor regexes: keep the ^(...)$.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loki-postgres-audit-rules
+  namespace: loki
+  labels:
+    loki_rule: "1"
+  annotations:
+    k8s-sidecar-target-directory: /rules/fake
+data:
+  postgres-audit.yaml: |
+    groups:
+      - name: sca-postgres-audit
+        interval: 1m
+        rules:
+          - alert: PostgresRoleCreatedOutsideVault
+            expr: |
+              label_replace(
+                sum by (namespace, pod, db_user) (
+                  count_over_time(
+                    {namespace="data", container="postgres"}
+                      |= `"logger":"pgaudit"`
+                      | json db_user="record.user_name", app_name="record.application_name", command="record.audit.command"
+                      | command = "CREATE ROLE"
+                      | db_user != "vault_admin"
+                      | (db_user != "postgres" or app_name != "cnpg-instance-manager")
+                      [5m]
+                  )
+                ),
+                "cluster", "$1", "pod", "(.+)-[0-9]+"
+              ) > 0
+            labels:
+              severity: critical
+              component: postgres
+              topic: audit
+            annotations:
+              summary: "{{ $labels.db_user }} created a role in {{ $labels.cluster }} outside Vault"
+              description: "Only Vault (vault_admin) and the CNPG operator create roles. Treat it as a compromised credential until explained."
+              runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/runbooks/postgres.md#compromised-credential"
+          - alert: PostgresUnexpectedDdlOrGrant
+            expr: |
+              label_replace(
+                sum by (namespace, pod, db_user, command) (
+                  count_over_time(
+                    {namespace="data", container="postgres"}
+                      |= `"logger":"pgaudit"`
+                      | json db_user="record.user_name", app_name="record.application_name", class="record.audit.class", command="record.audit.command"
+                      | class =~ "^(DDL|ROLE)$"
+                      | command != "CREATE ROLE"
+                      | db_user !~ "^(app|app_migrator|zitadel|vault_admin)$"
+                      | (db_user != "postgres" or app_name != "cnpg-instance-manager")
+                      [5m]
+                  )
+                ),
+                "cluster", "$1", "pod", "(.+)-[0-9]+"
+              ) > 0
+            labels:
+              severity: warning
+              component: postgres
+              topic: audit-ddl
+            annotations:
+              summary: "{{ $labels.db_user }} ran {{ $labels.command }} in {{ $labels.cluster }} outside a migration"
+              description: "Schema changes and grants belong to app_migrator or the database owner."
+              runbook_url: "https://github.com/sca-templates/infra-kubernetes/blob/main/docs/runbooks/postgres.md#compromised-credential"
