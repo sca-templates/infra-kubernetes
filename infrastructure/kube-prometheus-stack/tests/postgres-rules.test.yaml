@@ -1,0 +1,666 @@
+# promtool unit tests for ../manifests/postgres-rules.yaml. Every alert has a case
+# where it fires and asserts that the others on its topic stay silent; the first
+# case asserts that nothing fires on healthy clusters. Outside manifests/, so ArgoCD never applies it.
+# Run: bootstrap/test-alert-rules.sh
+# yamllint disable rule:line-length
+rule_files:
+  - postgres-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: 'healthy clusters, idle database: silence'
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x65'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x65'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x65
+      - series: kubelet_volume_stats_used_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 50x65
+      - series: kubelet_volume_stats_capacity_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 100x65
+      - series: cnpg_pg_stat_archiver_last_failed_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: -1x65
+      - series: cnpg_pg_stat_archiver_last_archived_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1000x65
+      - series: cnpg_collector_pg_wal_archive_status{namespace="data",cluster="postgres-app",pod="postgres-app-1",value="ready"}
+        values: '0x65'
+      - series: cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 90000x65
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1+60x65
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x65'
+      - series: cnpg_pg_replication_lag{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x65
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x65
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x65'
+      - series: cnpg_backends_total{namespace="data",cluster="postgres-app",pod="postgres-app-1",usename="app"}
+        values: 30x65
+      - series: cnpg_pg_settings_setting{namespace="data",cluster="postgres-app",pod="postgres-app-1",name="max_connections"}
+        values: 100x65
+      - series: cnpg_backends_max_tx_duration_seconds{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app",usename="app_rw",state="active"}
+        values: 10x65
+      - series: cnpg_pg_database_xid_age{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app"}
+        values: 200000000x65
+      - series: kube_deployment_status_replicas_available{namespace="data",deployment="postgres-app-pooler-rw"}
+        values: 1x65
+      - series: cnpg_pgbouncer_pools_maxwait{namespace="data",cluster="postgres-app",pod="p",database="app",user="app_rw"}
+        values: '0x65'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PostgresPrimaryMissing
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresDiskUsageHigh
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresDiskUsageCritical
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresWalArchiveStale
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresBackupTooOld
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresBackupCriticallyOld
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresBackupNeverCompleted
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresBackupFailed
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresReplicationLagHigh
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresReplicationLagCritical
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresReplicaDisconnected
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresConnectionsHigh
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresConnectionsCritical
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresLongRunningTransaction
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresIdleInTransaction
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresXidAgeHigh
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PostgresXidAgeCritical
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PgBouncerDown
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PgBouncerClientsWaiting
+        exp_alerts: []
+  - name: primary lost
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 0x10 1x25
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x25'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresPrimaryMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: availability
+              cluster: postgres-app
+  - name: disk at 75%
+    interval: 1m
+    input_series:
+      - series: kubelet_volume_stats_used_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 75x25
+      - series: kubelet_volume_stats_capacity_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 100x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresDiskUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: disk
+              namespace: data
+              cluster: postgres-app
+              persistentvolumeclaim: postgres-app-1
+      - eval_time: 20m
+        alertname: PostgresDiskUsageCritical
+        exp_alerts: []
+  - name: disk at 90%
+    interval: 1m
+    input_series:
+      - series: kubelet_volume_stats_used_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 90x25
+      - series: kubelet_volume_stats_capacity_bytes{namespace="data",persistentvolumeclaim="postgres-app-1"}
+        values: 100x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresDiskUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: disk
+              namespace: data
+              cluster: postgres-app
+              persistentvolumeclaim: postgres-app-1
+      - eval_time: 20m
+        alertname: PostgresDiskUsageCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: disk
+              namespace: data
+              cluster: postgres-app
+              persistentvolumeclaim: postgres-app-1
+  - name: 'archiver stopped: failing and segments waiting'
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x45'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x45'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x45
+      - series: cnpg_pg_stat_archiver_last_failed_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 2000x45
+      - series: cnpg_pg_stat_archiver_last_archived_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1000x45
+      - series: cnpg_collector_pg_wal_archive_status{namespace="data",cluster="postgres-app",pod="postgres-app-1",value="ready"}
+        values: 0+1x45
+      - series: cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 0+60x45
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PostgresWalArchiveFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: wal-archive
+              namespace: data
+              cluster: postgres-app
+      - eval_time: 40m
+        alertname: PostgresWalArchiveStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: wal-archive
+              namespace: data
+              cluster: postgres-app
+  - name: segments waiting, never archived
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_stat_archiver_last_failed_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: -1x15
+      - series: cnpg_pg_stat_archiver_last_archived_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1000x15
+      - series: cnpg_collector_pg_wal_archive_status{namespace="data",cluster="postgres-app",pod="postgres-app-1",value="ready"}
+        values: 3x15
+      - series: cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: -1x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresWalArchiveStale
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: wal-archive
+              namespace: data
+              cluster: postgres-app
+  - name: segments waiting, archiver keeping up
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x25'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x25'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x25
+      - series: cnpg_pg_stat_archiver_last_failed_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: -1x25
+      - series: cnpg_pg_stat_archiver_last_archived_time{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1000x25
+      - series: cnpg_collector_pg_wal_archive_status{namespace="data",cluster="postgres-app",pod="postgres-app-1",value="ready"}
+        values: 3x25
+      - series: cnpg_pg_stat_archiver_seconds_since_last_archival{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 30x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresWalArchiveFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PostgresWalArchiveStale
+        exp_alerts: []
+  - name: backup 40 hours old
+    interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1x2405
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x2405'
+    alert_rule_test:
+      - eval_time: 2400m
+        alertname: PostgresBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: backup
+              namespace: data
+              cluster: postgres-app
+      - eval_time: 2400m
+        alertname: PostgresBackupCriticallyOld
+        exp_alerts: []
+      - eval_time: 2400m
+        alertname: PostgresBackupNeverCompleted
+        exp_alerts: []
+      - eval_time: 2400m
+        alertname: PostgresBackupFailed
+        exp_alerts: []
+  - name: backup 3 days old
+    interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1x4405
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x4000'
+    alert_rule_test:
+      - eval_time: 4400m
+        alertname: PostgresBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: backup
+              namespace: data
+              cluster: postgres-app
+      - eval_time: 4400m
+        alertname: PostgresBackupCriticallyOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: backup
+              namespace: data
+              cluster: postgres-app
+      - eval_time: 4400m
+        alertname: PostgresBackupNeverCompleted
+        exp_alerts: []
+      - eval_time: 4400m
+        alertname: PostgresBackupFailed
+        exp_alerts: []
+  - name: no backup after 27 hours
+    interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x1625'
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x1625'
+    alert_rule_test:
+      - eval_time: 1620m
+        alertname: PostgresBackupTooOld
+        exp_alerts: []
+      - eval_time: 1620m
+        alertname: PostgresBackupCriticallyOld
+        exp_alerts: []
+      - eval_time: 1620m
+        alertname: PostgresBackupNeverCompleted
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: backup
+              namespace: data
+              cluster: postgres-app
+      - eval_time: 1620m
+        alertname: PostgresBackupFailed
+        exp_alerts: []
+  - name: latest backup failed
+    interval: 1m
+    input_series:
+      - series: barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 1000x15
+      - series: barman_cloud_cloudnative_pg_io_last_failed_backup_timestamp{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: 2000x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresBackupTooOld
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresBackupCriticallyOld
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresBackupNeverCompleted
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: backup
+              namespace: data
+              cluster: postgres-app
+  - name: replica 60 seconds behind
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_lag{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 60x15
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresReplicationLagHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: replication
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-2
+      - eval_time: 10m
+        alertname: PostgresReplicationLagCritical
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresReplicaDisconnected
+        exp_alerts: []
+  - name: replica 10 minutes behind
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_lag{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 600x15
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresReplicationLagHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: replication
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-2
+      - eval_time: 10m
+        alertname: PostgresReplicationLagCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: replication
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-2
+      - eval_time: 10m
+        alertname: PostgresReplicaDisconnected
+        exp_alerts: []
+  - name: replica not streaming
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="zitadel-db",pod="zitadel-db-1"}
+        values: '0x15'
+      - series: cnpg_pg_replication_in_recovery{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_lag{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: 1x15
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-2"}
+        values: '0x15'
+      - series: cnpg_pg_replication_is_wal_receiver_up{namespace="data",cluster="postgres-app",pod="postgres-app-1"}
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresReplicationLagHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresReplicationLagCritical
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresReplicaDisconnected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: replication
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-2
+  - name: connections at 80%
+    interval: 1m
+    input_series:
+      - series: cnpg_backends_total{namespace="data",cluster="postgres-app",pod="postgres-app-1",usename="app"}
+        values: 80x15
+      - series: cnpg_pg_settings_setting{namespace="data",cluster="postgres-app",pod="postgres-app-1",name="max_connections"}
+        values: 100x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresConnectionsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: connections
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-1
+      - eval_time: 10m
+        alertname: PostgresConnectionsCritical
+        exp_alerts: []
+  - name: connections at 95%
+    interval: 1m
+    input_series:
+      - series: cnpg_backends_total{namespace="data",cluster="postgres-app",pod="postgres-app-1",usename="app"}
+        values: 95x15
+      - series: cnpg_pg_settings_setting{namespace="data",cluster="postgres-app",pod="postgres-app-1",name="max_connections"}
+        values: 100x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresConnectionsHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: connections
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-1
+      - eval_time: 10m
+        alertname: PostgresConnectionsCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: connections
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-1
+  - name: statement running for 20 minutes
+    interval: 1m
+    input_series:
+      - series: cnpg_backends_max_tx_duration_seconds{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app",usename="app_rw",state="active"}
+        values: 1200x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresLongRunningTransaction
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: long-transactions
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-1
+              datname: app
+              usename: app_rw
+      - eval_time: 10m
+        alertname: PostgresIdleInTransaction
+        exp_alerts: []
+  - name: transaction idle for 10 minutes
+    interval: 1m
+    input_series:
+      - series: cnpg_backends_max_tx_duration_seconds{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app",usename="app_rw",state="active"}
+        values: 10x15
+      - series: cnpg_backends_max_tx_duration_seconds{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app",usename="app_rw",state="idle
+          in transaction"}
+        values: 600x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PostgresLongRunningTransaction
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PostgresIdleInTransaction
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: long-transactions
+              namespace: data
+              cluster: postgres-app
+              pod: postgres-app-1
+              datname: app
+              usename: app_rw
+  - name: xid age 1,200 million
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_database_xid_age{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app"}
+        values: 1200000000x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresXidAgeHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: xid
+              namespace: data
+              cluster: postgres-app
+              datname: app
+      - eval_time: 20m
+        alertname: PostgresXidAgeCritical
+        exp_alerts: []
+  - name: xid age 1,600 million
+    interval: 1m
+    input_series:
+      - series: cnpg_pg_database_xid_age{namespace="data",cluster="postgres-app",pod="postgres-app-1",datname="app"}
+        values: 1600000000x25
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PostgresXidAgeHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: xid
+              namespace: data
+              cluster: postgres-app
+              datname: app
+      - eval_time: 20m
+        alertname: PostgresXidAgeCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: postgres
+              topic: xid
+              namespace: data
+              cluster: postgres-app
+              datname: app
+  - name: pooler has no pods
+    interval: 1m
+    input_series:
+      - series: kube_deployment_status_replicas_available{namespace="data",deployment="postgres-app-pooler-rw"}
+        values: '0x15'
+      - series: cnpg_pgbouncer_pools_maxwait{namespace="data",cluster="postgres-app",pod="p",database="app",user="app_rw"}
+        values: '0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PgBouncerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: pooler
+              namespace: data
+              cluster: postgres-app
+              deployment: postgres-app-pooler-rw
+      - eval_time: 10m
+        alertname: PgBouncerClientsWaiting
+        exp_alerts: []
+  - name: pooler clients waiting
+    interval: 1m
+    input_series:
+      - series: kube_deployment_status_replicas_available{namespace="data",deployment="postgres-app-pooler-rw"}
+        values: 1x15
+      - series: cnpg_pgbouncer_pools_maxwait{namespace="data",cluster="postgres-app",pod="p",database="app",user="app_rw"}
+        values: 20x15
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PgBouncerDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PgBouncerClientsWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgres
+              topic: pooler
+              namespace: data
+              cluster: postgres-app
+              pod: p
+              database: app
+              user: app_rw

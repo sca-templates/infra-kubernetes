@@ -286,7 +286,7 @@ done
 
 echo "── smoke(kube-prometheus-stack): component monitors scraped"
 for job in observability/argocd-metrics observability/envoy-gateway-metrics \
-  cloudnative-pg/cnpg-cloudnative-pg observability/cnpg-instances \
+  cloudnative-pg/cnpg-cloudnative-pg observability/cnpg-instances observability/cnpg-pooler \
   observability/redis-operator-metrics observability/redis-exporter-metrics; do
   found=0
   for attempt in $(seq 1 60); do
@@ -297,6 +297,24 @@ for job in observability/argocd-metrics observability/envoy-gateway-metrics \
   done
   [ "$found" = "1" ] || fail "no up target for radar job=${job}"
   echo "  job=${job} up"
+done
+
+# An alert on a metric that does not exist never fires and never complains, so
+# check that every metric the PostgreSQL rules use is really being scraped.
+# kubelet_volume_stats_* is absent on local (local-path is not a CSI volume).
+echo "── smoke(kube-prometheus-stack): PostgreSQL alerts loaded and their metrics present"
+rules="$(curl -fsS "http://127.0.0.1:${PROM_PORT}/api/v1/rules" 2>/dev/null || true)"
+grep -q '"name":"PostgresWalArchiveStale"' <<<"$rules" || fail "PrometheusRule/sca-postgres is not loaded"
+for metric in $(kubectl -n "$NAMESPACE" get prometheusrule sca-postgres -o jsonpath='{.spec.groups[*].rules[*].expr}' \
+  | grep -oE '(cnpg|barman_cloud|kube)_[a-z_]+' | sort -u); do
+  found=0
+  for attempt in $(seq 1 45); do
+    result="$(curl -fsS --get --data-urlencode "query=count(${metric}{namespace=\"data\"})" \
+      "http://127.0.0.1:${PROM_PORT}/api/v1/query" 2>/dev/null || true)"
+    if grep -q '"result":\[{' <<<"$result"; then found=1; break; fi
+    sleep 2
+  done
+  [ "$found" = "1" ] || fail "alert metric ${metric} is not scraped from namespace data"
 done
 
 echo "── smoke(kube-prometheus-stack): ephemeral radar webhook sink"
@@ -414,6 +432,26 @@ for attempt in $(seq 1 60); do
   sleep 2
 done
 [ "$notified" = "1" ] || fail "Alertmanager did not deliver RadarCanary to the radar webhook sink"
+
+# End to end: pgaudit -> Alloy -> Loki ruler -> Alertmanager -> webhook.
+echo "── smoke(kube-prometheus-stack): role created outside Vault alerts"
+audit_role="smoke_audit_$(date +%s)"
+audit_pod="$(kubectl -n data get pod -l cnpg.io/cluster=postgres-app,cnpg.io/instanceRole=primary -o jsonpath='{.items[0].metadata.name}')"
+kubectl -n data exec "$audit_pod" -c postgres -- psql -v ON_ERROR_STOP=1 -q \
+  -c "CREATE ROLE ${audit_role} NOLOGIN" -c "DROP ROLE ${audit_role}" >/dev/null || fail "could not create the audit role"
+notified=0
+for attempt in $(seq 1 120); do
+  received="$(kubectl -n "$NAMESPACE" logs "deployment/${RADAR_RECEIVER_NAME}" --tail=200 2>/dev/null || true)"
+  if grep -q 'PostgresRoleCreatedOutsideVault' <<<"$received"; then notified=1; break; fi
+  sleep 2
+done
+[ "$notified" = "1" ] || fail "creating a role by hand did not deliver PostgresRoleCreatedOutsideVault to the webhook"
+
+echo "── smoke(kube-prometheus-stack): PostgreSQL dashboards provisioned"
+for uid in cloudnative-pg sca-postgres-ops; do
+  curl "${grafana_curl[@]}" -u "$basic" -o /dev/null "https://${GRAFANA_HOST}:${EDGE_PORT}/api/dashboards/uid/${uid}" \
+    || fail "Grafana dashboard ${uid} is not provisioned"
+done
 
 echo "── smoke(kube-prometheus-stack): Grafana correlation config"
 datasources="$(curl "${grafana_curl[@]}" -u "$basic" \
@@ -575,4 +613,4 @@ for attempt in $(seq 1 60); do
 done
 [ "$trace_found" = "1" ] || fail "trace ${trace_id} not returned by Tempo via Grafana proxy"
 
-printf '[OK] smoke(kube-prometheus-stack): stack Healthy, CRDs Ready, Prometheus scraping, radar rules/routing/sink, component monitors, Grafana correlation and sca-ca TLS verified\n'
+printf '[OK] smoke(kube-prometheus-stack): stack Healthy, CRDs Ready, Prometheus scraping, radar rules/routing/sink, component monitors, PostgreSQL alerts and audit trail, Grafana correlation and sca-ca TLS verified\n'

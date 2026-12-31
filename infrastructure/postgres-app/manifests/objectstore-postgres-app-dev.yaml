@@ -9,16 +9,10 @@ spec:
   retentionPolicy: "30d"
   configuration:
     destinationPath: s3://sca-dev-cnpg/postgres-app
+    # EKS Pod Identity: the association between this ServiceAccount and the IAM
+    # role lives in AWS (docs/backups.md), so no key or account id is in git.
     s3Credentials:
-      accessKeyId:
-        name: cnpg-backup-credentials
-        key: ACCESS_KEY_ID
-      secretAccessKey:
-        name: cnpg-backup-credentials
-        key: ACCESS_SECRET_KEY
-      region:
-        name: cnpg-backup-credentials
-        key: AWS_REGION
+      inheritFromIAMRole: true
     wal:
       compression: gzip
       maxParallel: 2

@@ -47,6 +47,16 @@ loki:
       insecure: false
   commonConfig:
     replication_factor: 1
+  # The ruler runs inside the monolith. Its rules come from ConfigMaps labelled
+  # `loki_rule` (rules sidecar -> /rules/<tenant>), not from the bucket.
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /rules
+    rule_path: /tmp/loki-rules
+    alertmanager_url: http://kube-prometheus-stack-alertmanager.observability.svc.cluster.local:9093
+    enable_alertmanager_v2: true
 
 singleBinary:
   replicas: 1

@@ -10,7 +10,8 @@
 #     the latest backup must contain both markers.
 #
 # `postgres-app` must also carry the platform extensions (pgvector +
-# pg_stat_statements + pgaudit) and logical WAL.
+# pg_stat_statements + pgaudit) and logical WAL, and be reachable through its
+# PgBouncer pooler, which no service uses by default.
 #
 # Selective smoke for the postgres-app component; driven by
 # `make smoke COMPONENT=postgres-app` (see docs/ci-cd.md). Set
@@ -87,6 +88,12 @@ wait_externalsecret() {
     }
     sleep 5
   done
+}
+
+wait_backup_credentials() {
+  # Only local has static keys; the other environments use EKS Pod Identity.
+  [ "${ENV_NAME:-local}" = "local" ] || return 0
+  wait_externalsecret cnpg-backup-credentials
 }
 
 wait_objectstore() {
@@ -315,6 +322,79 @@ EOF
     exit 1
   fi
   echo "  ${cluster}: verify-full accepted; unlabelled namespace denied"
+}
+
+verify_pooler() {
+  # The pooler is not the default path, so nothing else would notice it rotting.
+  local pooler="postgres-app-pooler-rw" ns="smoke-pooler-${SUFFIX}" pod="pg-client" ca secret user pass out host
+  echo "── smoke(postgres-app): ${pooler} TLS, RLS, prepared statements and load"
+  kubectl -n "$NAMESPACE" rollout status "deployment/${pooler}" --timeout="$TIMEOUT" >/dev/null
+  kubectl create namespace "$ns" >/dev/null
+  TLS_NAMESPACES+=("$ns")
+  kubectl label namespace "$ns" db-access=true >/dev/null
+  ca="$(secret_value postgres-app-ca 'ca\.crt')"
+  kubectl -n "$ns" create secret generic ca --from-literal="ca.crt=${ca}" >/dev/null
+  secret=postgres-app-app-rw
+  user="$(secret_value "$secret" username)"
+  pass="$(secret_value "$secret" password)"
+  kubectl -n "$ns" apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ${pod}
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: psql
+      image: ghcr.io/cloudnative-pg/postgresql:18.4-standard-trixie
+      command: ["/bin/sh", "-c", "sleep 600"]
+      volumeMounts:
+        - name: ca
+          mountPath: /tls
+          readOnly: true
+  volumes:
+    - name: ca
+      secret:
+        secretName: ca
+EOF
+  kubectl -n "$ns" wait --for=condition=Ready "pod/${pod}" --timeout="$TIMEOUT" >/dev/null
+
+  # The owner creates a table with RLS; app_rw only sees the tenant it sets.
+  use_cluster_credentials postgres-app postgres-app-credentials app
+  db_query "drop table if exists app.platform_pooler_smoke;
+    create table app.platform_pooler_smoke (tenant text, v int);
+    insert into app.platform_pooler_smoke values ('a', 1), ('b', 2);
+    alter table app.platform_pooler_smoke enable row level security;
+    create policy tenant on app.platform_pooler_smoke using (tenant = current_setting('app.tenant', true))" >/dev/null
+
+  pooler_psql() { # <host> <psql args...>
+    host="$1"; shift
+    kubectl -n "$ns" exec "$pod" -- env PGPASSWORD="$pass" psql \
+      "host=${host}.${NAMESPACE}.svc dbname=app user=${user} sslmode=verify-full sslrootcert=/tls/ca.crt connect_timeout=10" -qtA "$@"
+  }
+  # The same client works against both Services: switching is only the host.
+  for host in postgres-app-rw "$pooler"; do
+    out="$(pooler_psql "$host" -c "begin; select set_config('app.tenant', 'a', true); select v from app.platform_pooler_smoke; commit" \
+      -c "select count(*) from app.platform_pooler_smoke" | paste -sd, -)"
+    [ "$out" = "a,1,0" ] || { echo "FAIL: RLS through ${host} returned '${out}', expected 'a,1,0'" >&2; exit 1; }
+  done
+
+  # 30 clients over a smaller pool, with protocol-level prepared statements. One
+  # thread per client: pgbench prepares synchronously, so clients that share a
+  # thread can hold every server connection while that thread waits for one.
+  kubectl -n "$ns" exec -i "$pod" -- sh -c 'cat > /tmp/load.sql' <<'SQL'
+begin;
+select set_config('app.tenant', 'b', true);
+select v from app.platform_pooler_smoke;
+commit;
+SQL
+  out="$(kubectl -n "$ns" exec "$pod" -- env PGPASSWORD="$pass" PGSSLMODE=verify-full PGSSLROOTCERT=/tls/ca.crt \
+    pgbench -n -M prepared -c 30 -j 30 -T 10 -f /tmp/load.sql -h "${pooler}.${NAMESPACE}.svc" -U "$user" app 2>&1)" || {
+    printf 'FAIL: pgbench through %s:\n%s\n' "$pooler" "$out" >&2; exit 1; }
+  grep -q 'number of failed transactions: 0 ' <<<"$out" || { printf 'FAIL: pgbench errors:\n%s\n' "$out" >&2; exit 1; }
+  db_query "drop table app.platform_pooler_smoke" >/dev/null
+  echo "  ${pooler}: verify-full, RLS and prepared statements ok; $(printf '%s' "$out" | grep '^tps')"
 }
 
 verify_cluster() {
@@ -593,7 +673,7 @@ run_pitr_test() {
   echo "── smoke(postgres-app): PITR round-trip on postgres-app"
   wait_externalsecret postgres-app-credentials
   use_cluster_credentials postgres-app postgres-app-credentials app
-  wait_externalsecret cnpg-backup-credentials
+  wait_backup_credentials
   reset_smoke_table
   db_query "insert into platform_backup_smoke(marker) values ('${marker_a}')" >/dev/null
 
@@ -634,7 +714,7 @@ run_latest_restore_test() {
 
   echo "── smoke(postgres-app): latest-backup restore on zitadel-db"
   wait_externalsecret zitadel-db-credentials
-  wait_externalsecret cnpg-backup-credentials
+  wait_backup_credentials
   use_cluster_credentials zitadel-db zitadel-db-credentials zitadel
   restore_user="$USERNAME"
   restore_pass="$PASSWORD"
@@ -883,6 +963,7 @@ verify_cluster postgres-app postgres-app-credentials app "app@app" "pgaudit,pg_s
 verify_image_and_qos postgres-app
 verify_roles postgres-app postgres-app-credentials app
 verify_tls postgres-app postgres-app-credentials app
+verify_pooler
 run_pitr_test
 verify_cluster zitadel-db zitadel-db-credentials zitadel "zitadel@zitadel" "pgaudit"
 verify_image_and_qos zitadel-db
@@ -894,4 +975,4 @@ verify_restore_verification_resources
 verify_object_lock
 run_restore_job_on_opt_in
 
-echo "[OK] smoke(postgres-app): postgres-app + zitadel-db Ready, pgaudit, least-privilege roles, Guaranteed QoS, TLS verified, plugin WAL archiving green, backups restored, RPO 5m/60s, Velero PVC exclusion, Object Lock and monthly restore wiring green"
+echo "[OK] smoke(postgres-app): postgres-app + zitadel-db Ready, pgaudit, least-privilege roles, Guaranteed QoS, TLS verified, pooler, plugin WAL archiving green, backups restored, RPO 5m/60s, Velero PVC exclusion, Object Lock and monthly restore wiring green"

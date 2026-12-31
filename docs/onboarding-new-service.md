@@ -118,7 +118,46 @@ Every service namespace that connects to PostgreSQL must carry `db-access=true`;
 
 - Set `db-access=true` on the service namespace in the service's own `deploy/` or namespace manifest; this repo sets it only for `zitadel` because it consumes `zitadel-db`.
 - Services live in other repositories, so their namespaces and labels are not modified here; the platform grants no database access by default.
-- The pooler rules are forward-compatible: pods labelled `cnpg.io/cluster: <cluster>-pooler` will reach PostgreSQL on 5432 when the pooler lands, without a policy change here.
+- The same label opens both paths: direct (`postgres-app-rw`) and through the pooler (`postgres-app-pooler-rw`).
+
+## 3.3 Connect through the pooler (opt-in)
+
+Connect directly to `postgres-app-rw` by default. A PgBouncer pooler for
+`postgres-app` is already deployed in every environment and tested by the smoke,
+so moving to it later is only a host change:
+
+| Path | Host (port 5432, `sslmode=verify-full`, CA from `postgres-app-ca`) |
+| --- | --- |
+| Direct (default) | `postgres-app-rw.data.svc.cluster.local` |
+| Pooler | `postgres-app-pooler-rw.data.svc.cluster.local` |
+
+Switch when the service autoscales to many pods, or when
+`PostgresConnectionsHigh` fires (70% of `max_connections`).
+
+**Connection budget.** `max_connections` is 100. The pooler opens at most 60 of
+them in `qa`/`prod` (2 pods × 30), 40 in `dev` and 20 in `local`. The rest is for
+direct connections, replication, backups and administration. Add up the pool
+sizes of all direct services before raising any of these numbers.
+
+The pooler works in *transaction* mode: a server connection is yours only until
+the transaction ends. That changes a few things:
+
+- **Row-level security:** set the tenant inside the transaction, with
+  `set_config('app.tenant', '<id>', true)` or `SET LOCAL`. A plain `SET` leaks to
+  the next client.
+- **Startup parameters are ignored.** PgBouncer accepts `options`,
+  `statement_timeout` and `idle_in_transaction_session_timeout` in the connection
+  string, but drops them without an error. Set them on the role instead; each
+  role can do it for itself, for example in a migration:
+  `ALTER ROLE current_user SET statement_timeout = '30s'`. Run as `app_rw`, that
+  statement triggers `PostgresUnexpectedDdlOrGrant` once, which is expected. The
+  pooler itself ends transactions that stay idle for 60 s.
+- **Prepared statements work** (`max_prepared_statements: 200`), including Prisma
+  6 without `pgbouncer=true`.
+- **Not available:** `LISTEN`, session advisory locks, `WITH HOLD` cursors and
+  temporary tables that outlive the transaction.
+- **Migrations go direct.** Run them against `postgres-app-rw`: tools such as
+  Prisma Migrate take a session advisory lock.
 
 ## 4. Environment promotion and releases
 

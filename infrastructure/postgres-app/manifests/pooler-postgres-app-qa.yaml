@@ -1,0 +1,71 @@
+# postgres-app qa — PgBouncer pooler (#125). Deployed but NOT the default: services
+# keep connecting to `postgres-app-rw` and opt in by changing only the host to
+# `postgres-app-pooler-rw` (docs/onboarding-new-service.md).
+#
+# Connection budget: 2 pod(s) x max_db_connections 30 = 60 of the 100
+# `max_connections` of the cluster.
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: postgres-app-pooler-rw
+  namespace: data
+  annotations:
+    # After the Cluster (wave 30), whose CA and server certificate it mounts.
+    argocd.argoproj.io/sync-wave: "40"
+spec:
+  cluster:
+    name: postgres-app
+  type: rw
+  instances: 2
+  pgbouncer:
+    image: ghcr.io/cloudnative-pg/pgbouncer:1.25.1
+    poolMode: transaction
+    parameters:
+      client_tls_sslmode: require
+      max_client_conn: "1000"
+      default_pool_size: "15"
+      max_db_connections: "30"
+      # Protocol-level prepared statements (Prisma, JDBC) in transaction mode.
+      max_prepared_statements: "200"
+      # Accept clients that send these at startup. PgBouncer DROPS the values:
+      # it enforces the idle timeout itself, and a per-role statement_timeout is
+      # set in the database (docs/onboarding-new-service.md).
+      ignore_startup_parameters: statement_timeout,idle_in_transaction_session_timeout
+      idle_transaction_timeout: "60"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: postgres-app
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    cnpg.io/poolerName: postgres-app-pooler-rw
+      containers:
+        - name: pgbouncer
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: postgres-app-pooler-rw
+  namespace: data
+  annotations:
+    argocd.argoproj.io/sync-wave: "40"
+spec:
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      cnpg.io/poolerName: postgres-app-pooler-rw

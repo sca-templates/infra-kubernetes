@@ -52,7 +52,7 @@ script adapts as components land).
 | `secret/messaging/<env>` | NATS migration C2 seed (`local`); out of band elsewhere | Messaging contract: `mode` + `nats_url` or SNS/SQS coordinates, projected by each consumer via ESO; see [messaging.md](messaging.md) |
 | `secret/grafana/admin` | Phase 14 M1 seed | Grafana admin credentials via ESO |
 | `secret/velero/credentials` | Phase 18 seed | Velero object-store credentials; `local` pins Floci's dummy `test/test` pair |
-| `secret/cnpg/<env>` | Phase B seed (`local`); out of band elsewhere | CNPG backup credentials (Barman S3 access key, secret key, region) |
+| `secret/cnpg/local` | Phase B seed | CNPG backup credentials for Floci (Barman S3 access key, secret key, region); the other environments use [EKS Pod Identity](backups.md#eks-pod-identity) and have no secret |
 | `secret/vault-snapshot/<env>` | Phase B seed (`local`); out of band elsewhere | Vault Raft snapshot S3 credentials (access key, secret key, region) |
 | `secret/platform/alertmanager` | Phase 14 M2 seed (`local` idempotent via `kv_seed`); out of band in dev/qa/prod | Alertmanager routing config (`useExistingSecret`): root `noop` + `radar="true"` → `radar-webhook` URL (external receiver in dev/qa/prod, ephemeral in-cluster sink in local/CI); see [observability-radar.md](observability-radar.md) |
 
